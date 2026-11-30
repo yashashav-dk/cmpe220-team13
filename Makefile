@@ -170,7 +170,7 @@ dist: run
 	cp dist/ReadMe.txt Makefile build/dist/Team13_code/
 	cp -R include src programs build/dist/Team13_code/
 	cp $(BUILD)/views/*.txt build/dist/Team13_code/output/
-	cd build/dist && zip -qrX Team13_code.zip Team13_code
+	cd build/dist && zip -qrX Team13_code.zip Team13_code -x '*.DS_Store' -x '*/._*'
 	@echo "zip: build/dist/Team13_code.zip ($$(unzip -l build/dist/Team13_code.zip | tail -1 | awk '{print $$2}') files)"
 endif
 

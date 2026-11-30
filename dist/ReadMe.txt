@@ -19,10 +19,10 @@ RUN
   make run            All three programs, every view, into build/views/<program>.<view>.txt
   make clean          Remove build/
 
-EXPECTED RESULTS (last lines of each run)
+EXPECTED RESULTS (in the summary at the end of each run)
   make power          0100 result     0000 -> 0040  (64)
   make fact           0100 result     0000 -> 9D80  (40320)
-  make recfact        0180 HEAP       0000 -> 0078  (120)    main stores fact(5) in a heap word
+  make recfact        0180 HEAP       0000 -> 0078  (120)    fact(5), stored in a Heap word
 
 ONE TOOL AT A TIME
   build/t13as programs/power.s -o power.img -l power.lst     assemble: memory image + listing
@@ -36,3 +36,7 @@ FILES
   include/      ISA definition (isa_ops.def is the encoding table)
   programs/     power.s, fact.c + fact.s, recfact.c + recfact.s
   output/       the views from make run, already generated
+
+Code comments that cite docs/*.md or tests/ refer to the design notes and
+tests in the full repository: https://github.com/yashashav-dk/cmpe220-team13
+(not needed to build or run).

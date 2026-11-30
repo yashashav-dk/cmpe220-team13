@@ -589,9 +589,9 @@ def run_table(part):
         rows = [
             get, build,
             ("3. Program A (8², T13 assembly)", "make power",
-             "memory block in hex, binary and ASCII after every instruction (Appendix A); ends <code>result 0000 -&gt; 0040 (64)</code>"),
+             "memory block in hex, binary and ASCII after every instruction (Appendix A); the summary at the end shows <code>result 0000 -&gt; 0040 (64)</code>"),
             ("4. Program B (8!, C → T13 assembly)", "make fact",
-             "the same view (Appendix B); ends <code>result 0000 -&gt; 9D80 (40320)</code>"),
+             "the same view (Appendix B); the summary at the end shows <code>result 0000 -&gt; 9D80 (40320)</code>"),
             ("5. Every view, to files", "make run", "<code>build/views/&lt;program&gt;.&lt;view&gt;.txt</code>; pre-built copies in <code>output/</code>"),
             ("6. Same C, native", "cc programs/fact.c -o fact &amp;&amp; ./fact", "<code>result=40320</code>"),
         ]
@@ -599,7 +599,7 @@ def run_table(part):
         rows = [
             get, build,
             ("3. Part 2 (recursive factorial)", "make recfact",
-             "executable in binary (§3), then the four segments at every call, every return and the end (§4); heap word <code>0180</code> = <code>0078</code> (120)"),
+             "executable in binary (§3), then the four segments at every call, every return and the end (§4); the summary at the end shows heap word <code>0180 HEAP 0000 -&gt; 0078 (120)</code>"),
             ("4. Every view, to files", "make run", "<code>build/views/recfact.*.txt</code>; pre-built copies in <code>output/</code>"),
             ("5. Same C, native", "cc programs/recfact.c -o rf &amp;&amp; ./rf", "<code>*result=120</code>"),
         ]
@@ -631,6 +631,14 @@ def tests_table(build):
     body = "".join(f"<tr><td>{a}</td><td>{b}</td><td><code>{c}</code></td></tr>" for a, b, c in rows)
     return ("<figure class='tbl keep'><table class='facts'><thead><tr><th>Suite</th><th>Checks</th><th>Result (this build)</th></tr></thead>"
             f"<tbody>{body}</tbody></table><figcaption>test results, captured while building this PDF (<code>make test</code>).</figcaption></figure>")
+
+
+def seg_colours(html):
+    """The appendix blocks hide the SEG column (report.css) and colour the
+    address by segment instead; say so in the caption."""
+    return html.replace("shaded = written by that instruction.",
+                        "shaded = written by that instruction; address colour = segment "
+                        "(blue Text, green Data, red Stack).", 1)
 
 
 def contrib_page(part):
@@ -717,9 +725,9 @@ def part1(tools, work, today):
     b.append("<section><h1>5 · Tests</h1>" + tests_table(tools.build) + "</section>")
     b.append(contrib_page(1))
     b.append("<section><h1>Appendix A · Program A (8²): memory block after every instruction</h1>"
-             + tools.html_view("power", "blocks", confirm=(MANOJ,)) + "</section>")
+             + seg_colours(tools.html_view("power", "blocks", confirm=(MANOJ,))) + "</section>")
     b.append("<section><h1>Appendix B · Program B (8!): memory block after every instruction</h1>"
-             + tools.html_view("fact", "blocks", confirm=(MANOJ,)) + "</section>")
+             + seg_colours(tools.html_view("fact", "blocks", confirm=(MANOJ,))) + "</section>")
     return page("Team 13 · Part 1 · CPU Design", "\n".join(b), "CMPE 220 · Team 13 · Part 1: CPU Design")
 
 
