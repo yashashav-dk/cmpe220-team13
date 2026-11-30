@@ -600,6 +600,8 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
         block_table(t, out, fmt, mem, NULL, &t->state0, words, n, note);
         fputs("</div>\n", out);
     } else {
+        fprintf(out, "ASCII = the word's two bytes in memory order, low byte first "
+                     "(0040 shows as \"@.\"); '.' = not printable\n\n");
         fprintf(out, "Memory block after loading (before step 1)\n");
         block_table(t, out, fmt, mem, NULL, &t->state0, words, n, note);
     }
@@ -622,7 +624,9 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
         fputs("</div>\n", out);
         caption_start(t, out);
         fputs("the memory block (code, data and stack in use) in hex, binary and ASCII, after loading and after "
-              "every executed instruction; shaded = written by that instruction.</figcaption>\n</figure>\n",
+              "every executed instruction; shaded = written by that instruction. ASCII shows the word's two "
+              "bytes in memory order, low byte first, so 0040 reads \"@.\"; '.' = not printable.</figcaption>\n"
+              "</figure>\n",
               out);
     }
 }

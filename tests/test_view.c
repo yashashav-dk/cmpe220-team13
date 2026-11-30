@@ -321,6 +321,7 @@ static void test_blocks(void)
     const char *o;
     CHECK_EQ(rd(slurp("tests/golden/power.trc")), 0);
     o = render(vw_blocks, VW_TEXT);
+    CHECK_HAS(o, "ASCII = the word's two bytes in memory order, low byte first");
     CHECK_HAS(o, "Memory block after loading (before step 1)\n"
                  "SEG    ADDR  HEX    BINARY               ASCII  CONTENT\n"
                  "TEXT   0000  1100   0001 0001 0000 0000  ..     MOV R0, #1\n"
@@ -337,6 +338,7 @@ static void test_blocks(void)
 
     o = render(vw_blocks, VW_HTML);
     CHECK_EQ(count(o, "<div class=\"block\">"), 18);
+    CHECK_HAS(o, "low byte first, so 0040 reads");
     CHECK_HAS(o, "<td class=\"bin\">0001 0001 0000 0000</td>");
     CHECK_HAS(o, "<td class=\"chg\">0040</td><td class=\"bin chg\">0000 0000 0100 0000</td><td class=\"asc chg\">@.</td>");
     vw_free(&T);
