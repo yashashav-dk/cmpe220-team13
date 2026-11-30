@@ -18,7 +18,7 @@ CPPFLAGS += -Iinclude -Isrc/asm -Isrc/sim -Isrc/view
 BUILD   ?= build
 PYTHON  ?= python3
 
-COMMON_SRC := src/common/isa.c
+COMMON_SRC := src/common/isa.c src/common/util.c
 COMMON_OBJ := $(COMMON_SRC:%.c=$(BUILD)/%.o)
 
 # Assembler library: every src/asm/*.c except the CLI (main.c).
@@ -34,9 +34,9 @@ SIM_OBJ := $(SIM_SRC:%.c=$(BUILD)/%.o)
 VIEW_SRC := src/view/read.c src/view/render.c
 VIEW_OBJ := $(VIEW_SRC:%.c=$(BUILD)/%.o)
 
-HEADERS := include/isa.h include/isa_ops.def src/asm/asm.h src/sim/sim.h src/view/view.h
+HEADERS := include/isa.h include/isa_ops.def include/util.h src/asm/asm.h src/sim/sim.h src/view/view.h
 
-TESTS := $(BUILD)/test_isa $(BUILD)/test_asm $(BUILD)/test_assemble $(BUILD)/test_sim $(BUILD)/test_view
+TESTS := $(BUILD)/test_util $(BUILD)/test_isa $(BUILD)/test_asm $(BUILD)/test_assemble $(BUILD)/test_sim $(BUILD)/test_view
 TOOLS := $(BUILD)/t13as $(BUILD)/t13sim $(BUILD)/t13view
 
 PROGRAMS    := $(wildcard programs/*.s)
@@ -73,6 +73,10 @@ $(BUILD)/t13view: src/view/main.c $(VIEW_OBJ) $(COMMON_OBJ) $(HEADERS)
 
 ifneq ($(wildcard tests/test_isa.c),)
 
+
+$(BUILD)/test_util: tests/test_util.c $(COMMON_OBJ) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_util.c $(COMMON_OBJ) -o $@
 
 $(BUILD)/test_isa: tests/test_isa.c $(COMMON_OBJ) $(HEADERS)
 	@mkdir -p $(dir $@)
