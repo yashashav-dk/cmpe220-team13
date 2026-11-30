@@ -16,8 +16,6 @@
 #include "view.h"
 
 #include <stdarg.h>
-#include <stdlib.h>
-#include <string.h>
 
 static const char *const REG_NAMES[REG_COUNT] = {
     "R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7",
@@ -100,7 +98,7 @@ static void apply_step(const vw_trace *t, unsigned k, uint8_t *mem)
 static void final_mem(const vw_trace *t, uint8_t *mem)
 {
     unsigned k;
-    memcpy(mem, t->mem0, VW_MEM_SIZE);
+    t13_memcpy(mem, t->mem0, VW_MEM_SIZE);
     for (k = 1; k <= t->nsteps; k++)
         apply_step(t, k, mem);
 }
@@ -109,7 +107,7 @@ static void final_mem(const vw_trace *t, uint8_t *mem)
 static void written_words(const vw_trace *t, uint8_t *written)
 {
     unsigned k, i;
-    memset(written, 0, VW_MEM_SIZE / 2);
+    t13_memset(written, 0, VW_MEM_SIZE / 2);
     for (k = 0; k < t->nsteps; k++)
         for (i = 0; i < t->step[k].nwrites; i++)
             written[t->step[k].write[i].addr / 2] = 1;
@@ -302,8 +300,8 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
         lb_emit(&lb, out);
     }
 
-    memcpy(mem, t->mem0, sizeof mem);
-    memcpy(prev, mem, sizeof prev);
+    t13_memcpy(mem, t->mem0, sizeof mem);
+    t13_memcpy(prev, mem, sizeof prev);
     for (k = 0; k <= t->nsteps; k++) {
         const vw_state *st = state_at(t, k), *ps = state_at(t, k ? k - 1 : 0);
         if (k > 0)
@@ -347,7 +345,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
             }
             lb_emit(&lb, out);
         }
-        memcpy(prev, mem, sizeof prev);
+        t13_memcpy(prev, mem, sizeof prev);
     }
 
     if (fmt == VW_HTML) {
@@ -464,12 +462,12 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
 
     final_mem(t, final);
     nrows = block_rows(t, final, rows);
-    memcpy(mem, t->mem0, sizeof mem);
+    t13_memcpy(mem, t->mem0, sizeof mem);
 
     if (fmt == VW_HTML)
         fputs("<figure class=\"t13fig\">\n<div class=\"blocks\">\n", out);
     for (k = 1; k <= t->nsteps; k++) {
-        memcpy(prev, mem, sizeof prev);
+        t13_memcpy(prev, mem, sizeof prev);
         apply_step(t, k, mem);
         if (fmt == VW_HTML) {
             fprintf(out, "<div class=\"block\"><div class=\"bhead\">Step %u: <code>", k);
@@ -511,8 +509,8 @@ static int label_width(const vw_trace *t, uint16_t lo, uint16_t hi)
     unsigned i;
     int w = 6;
     for (i = 0; i < t->nsym; i++)
-        if (t->sym[i].addr >= lo && t->sym[i].addr < hi && (int)strlen(t->sym[i].name) > w)
-            w = (int)strlen(t->sym[i].name);
+        if (t->sym[i].addr >= lo && t->sym[i].addr < hi && (int)t13_strlen(t->sym[i].name) > w)
+            w = (int)t13_strlen(t->sym[i].name);
     return w;
 }
 
@@ -540,7 +538,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
         const char *lbl = vw_sym_at(t, (uint16_t)a);
         uint16_t w = vw_word(t->mem0, (uint16_t)a);
 
-        memcpy(b, t->mem0 + a, a + 4 <= VW_MEM_SIZE ? 4 : 2);
+        t13_memcpy(b, t->mem0 + a, a + 4 <= VW_MEM_SIZE ? 4 : 2);
         if (isa_decode(b, 4, &in, &len) == ISA_OK) {
             isa_disasm(&in, text, sizeof text);
             if (in.has_ext && (in.op == OP_JMP || in.op == OP_CALL || (in.op == OP_MOV && in.mode >= 6))) {
@@ -646,7 +644,7 @@ static void layout(const vw_trace *t, seg_layout *L)
     uint16_t lowest = t->state0.reg[REG_SP];
 
     written_words(t, written);
-    memset(L, 0, sizeof *L);
+    t13_memset(L, 0, sizeof *L);
     L->text_end = code_end(t);
     for (a = VW_DATA_BASE; a < VW_HEAP_BASE; a += 2)
         if (vw_word(t->mem0, (uint16_t)a) != 0 || written[a / 2] || vw_sym_at(t, (uint16_t)a))
@@ -823,8 +821,8 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
     unsigned k, idx = 0, prev_k = 0;
 
     layout(t, &L);
-    memcpy(mem, t->mem0, sizeof mem);
-    memcpy(prev, mem, sizeof prev);
+    t13_memcpy(mem, t->mem0, sizeof mem);
+    t13_memcpy(prev, mem, sizeof prev);
     snapshot(t, out, fmt, &L, idx++, 0, 0, mem, prev);
     for (k = 1; k <= t->nsteps; k++) {
         apply_step(t, k, mem);
@@ -833,7 +831,7 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
         if (fmt != VW_HTML)
             fputc('\n', out);
         snapshot(t, out, fmt, &L, idx++, k, prev_k, mem, prev);
-        memcpy(prev, mem, sizeof prev);
+        t13_memcpy(prev, mem, sizeof prev);
         prev_k = k;
     }
 }

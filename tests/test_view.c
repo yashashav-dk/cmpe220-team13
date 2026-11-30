@@ -180,6 +180,26 @@ static void test_read_crlf_and_comments(void)
 #define FLAGS0 "FLAGS Z=0 N=0 C=0\n"
 #define START HDR REGS_A FLAGS0
 
+/* The viewer keeps steps in a fixed array: one step too many must be a
+ * clean error at that STEP line, not an overflow. */
+static char big[(VW_MAX_STEPS + 2) * 200];
+
+static void test_read_too_many_steps(void)
+{
+    size_t n = 0;
+    unsigned k;
+
+    n += (size_t)snprintf(big + n, sizeof big - n, "%s", START);
+    for (k = 1; k <= VW_MAX_STEPS + 1; k++)
+        n += (size_t)snprintf(big + n, sizeof big - n, "STEP %u PC=0000 IR=0000 ; HALT\n" REGS_A FLAGS0, k);
+    n += (size_t)snprintf(big + n, sizeof big - n, "END HALT PC=0002 STEPS=%u\n", k - 1);
+    CHECK(n < sizeof big);
+    /* START is 4 lines and each step 3, so STEP k is line 3k + 2. */
+    CHECK_EQ(vw_read(&T, big, n, err, sizeof err), 3 * (VW_MAX_STEPS + 1) + 2);
+    CHECK_STR(err, "trace has more than 20000 steps");
+    vw_free(&T);
+}
+
 static void test_read_errors(void)
 {
     CHECK_EQ(rd("T13TRC 2\n"), 1);
@@ -362,6 +382,7 @@ int main(void)
     test_read_power();
     test_read_crlf_and_comments();
     test_read_errors();
+    test_read_too_many_steps();
     test_read_error_end();
     test_summary();
     test_waterfall();
