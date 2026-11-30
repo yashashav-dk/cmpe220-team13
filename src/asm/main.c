@@ -8,7 +8,6 @@
  * See docs/asm.md section 1.
  */
 #include <stdio.h>
-#include <string.h>
 
 #include "asm.h"
 
@@ -23,9 +22,9 @@ static int usage(void)
 /* Default image name: source.s -> source.img, anything else -> name.img. */
 static void default_image_name(const char *src, char *out, size_t cap)
 {
-    size_t n = strlen(src);
+    size_t n = t13_strlen(src);
 
-    if (n > 2 && strcmp(src + n - 2, ".s") == 0)
+    if (n > 2 && t13_strcmp(src + n - 2, ".s") == 0)
         snprintf(out, cap, "%.*s.img", (int)(n - 2), src);
     else
         snprintf(out, cap, "%s.img", src);
@@ -56,7 +55,7 @@ int main(int argc, char **argv)
     int i, n;
 
     for (i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-o") == 0 || strcmp(argv[i], "-l") == 0) {
+        if (t13_strcmp(argv[i], "-o") == 0 || t13_strcmp(argv[i], "-l") == 0) {
             if (i + 1 >= argc)
                 return usage();
             if (argv[i][1] == 'o')

@@ -4,13 +4,12 @@
  * A fixed array searched linearly. Programs for a 1 KiB machine have a few
  * dozen symbols at most, so nothing faster is needed.
  */
-#include <string.h>
 
 #include "asm.h"
 
 void symtab_init(symtab *t)
 {
-    memset(t, 0, sizeof *t);
+    t13_memset(t, 0, sizeof *t);
 }
 
 int symtab_define(symtab *t, const char *name, uint16_t value, int line, int is_label)
@@ -23,8 +22,7 @@ int symtab_define(symtab *t, const char *name, uint16_t value, int line, int is_
         return -1;
 
     s = &t->syms[t->count++];
-    strncpy(s->name, name, ASM_NAME_LEN - 1);
-    s->name[ASM_NAME_LEN - 1] = '\0';
+    t13_strlcpy(s->name, name, sizeof s->name);
     s->value = value;
     s->line = line;
     s->is_label = is_label;
@@ -36,7 +34,7 @@ const symbol *symtab_find(const symtab *t, const char *name)
     int i;
 
     for (i = 0; i < t->count; i++)
-        if (strcmp(t->syms[i].name, name) == 0)
+        if (t13_strcmp(t->syms[i].name, name) == 0)
             return &t->syms[i];
     return NULL;
 }

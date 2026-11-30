@@ -7,10 +7,8 @@
  * an instruction accepts those operands is select.c's job, and symbols are
  * resolved by assemble.c. The grammar is in docs/asm.md section 3.
  */
-#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "asm.h"
 
@@ -29,10 +27,10 @@ static char *trim(char *s)
 {
     char *end;
 
-    while (isspace((unsigned char)*s))
+    while (t13_isspace((unsigned char)*s))
         s++;
-    end = s + strlen(s);
-    while (end > s && isspace((unsigned char)end[-1]))
+    end = s + t13_strlen(s);
+    while (end > s && t13_isspace((unsigned char)end[-1]))
         *--end = '\0';
     return s;
 }
@@ -41,7 +39,7 @@ static char *trim(char *s)
 static int same_ci(const char *a, const char *b)
 {
     while (*a && *b) {
-        if (toupper((unsigned char)*a) != toupper((unsigned char)*b))
+        if (t13_toupper((unsigned char)*a) != t13_toupper((unsigned char)*b))
             return 0;
         a++;
         b++;
@@ -54,10 +52,10 @@ static int is_ident(const char *s)
 {
     size_t i;
 
-    if (!isalpha((unsigned char)s[0]) && s[0] != '_')
+    if (!t13_isalpha((unsigned char)s[0]) && s[0] != '_')
         return 0;
     for (i = 1; s[i]; i++)
-        if (!isalnum((unsigned char)s[i]) && s[i] != '_')
+        if (!t13_isalnum((unsigned char)s[i]) && s[i] != '_')
             return 0;
     return i < ASM_NAME_LEN;
 }
@@ -67,10 +65,10 @@ static int looks_like_register(const char *s)
 {
     size_t i;
 
-    if (toupper((unsigned char)s[0]) != 'R' || s[1] == '\0')
+    if (t13_toupper((unsigned char)s[0]) != 'R' || s[1] == '\0')
         return 0;
     for (i = 1; s[i]; i++)
-        if (!isdigit((unsigned char)s[i]))
+        if (!t13_isdigit((unsigned char)s[i]))
             return 0;
     return 1;
 }
@@ -92,10 +90,10 @@ static int number_status(const char *text, uint16_t *out)
     }
     for (; *p; p++) {
         int d;
-        if (isdigit((unsigned char)*p))
+        if (t13_isdigit((unsigned char)*p))
             d = *p - '0';
-        else if (base == 16 && isxdigit((unsigned char)*p))
-            d = toupper((unsigned char)*p) - 'A' + 10;
+        else if (base == 16 && t13_isxdigit((unsigned char)*p))
+            d = t13_toupper((unsigned char)*p) - 'A' + 10;
         else
             return 0;
         if (v <= 0xFFFFFul) /* stop growing once clearly out of range */
@@ -127,7 +125,7 @@ int parse_is_register(const char *name, uint8_t *reg)
         *reg = REG_SP;
         return 1;
     }
-    if (toupper((unsigned char)name[0]) != 'R' || !isdigit((unsigned char)d[0]))
+    if (t13_toupper((unsigned char)name[0]) != 'R' || !t13_isdigit((unsigned char)d[0]))
         return 0;
     if (d[1] == '\0') { /* R0 .. R9 */
         *reg = (uint8_t)(d[0] - '0');
@@ -148,7 +146,7 @@ static int parse_value(const char *text, const char *whole, operand *o, char *er
 
     if (text[0] == '\0')
         return fail(err, errcap, "bad number ''");
-    if (isdigit((unsigned char)text[0]) || text[0] == '-') {
+    if (t13_isdigit((unsigned char)text[0]) || text[0] == '-') {
         st = number_status(text, &o->value);
         if (st == 1)
             return 1;
@@ -158,7 +156,7 @@ static int parse_value(const char *text, const char *whole, operand *o, char *er
     }
     if (is_ident(text) && !parse_is_register(text, &r)) {
         o->is_sym = 1;
-        strcpy(o->sym, text); /* fits: is_ident checked the length */
+        t13_strlcpy(o->sym, text, sizeof o->sym); /* fits: is_ident checked the length */
         return 1;
     }
     return fail(err, errcap, "bad operand '%s'", whole);
@@ -168,10 +166,10 @@ static int parse_value(const char *text, const char *whole, operand *o, char *er
 static int parse_operand(char *text, operand *o, char *err, size_t errcap)
 {
     char inner[ASM_MAX_LINE];
-    size_t n = strlen(text), i, j;
+    size_t n = t13_strlen(text), i, j;
     char *plus;
 
-    memset(o, 0, sizeof *o);
+    t13_memset(o, 0, sizeof *o);
 
     if (text[0] == '#') { /* #k */
         o->kind = OPD_IMM;
@@ -182,11 +180,11 @@ static int parse_operand(char *text, operand *o, char *err, size_t errcap)
         if (text[n - 1] != ']')
             return fail(err, errcap, "expected ']'");
         for (i = 1, j = 0; i + 1 < n; i++) /* copy the inside without blanks */
-            if (!isspace((unsigned char)text[i]))
+            if (!t13_isspace((unsigned char)text[i]))
                 inner[j++] = text[i];
         inner[j] = '\0';
 
-        plus = strchr(inner, '+');
+        plus = t13_strchr(inner, '+');
         if (plus != NULL) {
             *plus = '\0';
             if (!parse_is_register(inner, &o->reg))
@@ -204,7 +202,7 @@ static int parse_operand(char *text, operand *o, char *err, size_t errcap)
         return parse_value(inner, text, o, err, errcap);
     }
 
-    if (strpbrk(text, " \t") != NULL)
+    if (t13_strpbrk(text, " \t") != NULL)
         return fail(err, errcap, "bad operand '%s'", text);
     if (parse_is_register(text, &o->reg)) {
         o->kind = OPD_REG;
@@ -253,30 +251,29 @@ int parse_line(const char *text, int line, stmt *out, char *err, size_t errcap)
     char *p, *q, *semi;
     size_t i, len;
 
-    memset(out, 0, sizeof *out);
+    t13_memset(out, 0, sizeof *out);
     out->line = line;
-    strncpy(buf, text, sizeof buf - 1);
-    buf[sizeof buf - 1] = '\0';
-    semi = strchr(buf, ';');
+    t13_strlcpy(buf, text, sizeof buf);
+    semi = t13_strchr(buf, ';');
     if (semi != NULL)
         *semi = '\0';
 
     p = buf;
-    while (isspace((unsigned char)*p))
+    while (t13_isspace((unsigned char)*p))
         p++;
 
     /* Label: the first token, if it ends in ':'. */
-    for (q = p; *q && !isspace((unsigned char)*q) && *q != ':'; q++)
+    for (q = p; *q && !t13_isspace((unsigned char)*q) && *q != ':'; q++)
         ;
     if (*q == ':') {
         *q = '\0';
         if (!is_ident(p))
             return fail(err, errcap, "bad label '%s'", p);
-        strcpy(out->label, p);
+        t13_strlcpy(out->label, p, sizeof out->label);
         p = q + 1;
-        while (isspace((unsigned char)*p))
+        while (t13_isspace((unsigned char)*p))
             p++;
-        for (q = p; *q && !isspace((unsigned char)*q) && *q != ':'; q++)
+        for (q = p; *q && !t13_isspace((unsigned char)*q) && *q != ':'; q++)
             ;
         if (*q == ':')
             return fail(err, errcap, "only one label per line");
@@ -285,16 +282,16 @@ int parse_line(const char *text, int line, stmt *out, char *err, size_t errcap)
         return 1;
 
     /* Mnemonic or .directive, upper-cased. */
-    for (q = p; *q && !isspace((unsigned char)*q); q++)
+    for (q = p; *q && !t13_isspace((unsigned char)*q); q++)
         ;
     len = (size_t)(q - p);
     if (len >= ASM_NAME_LEN)
         return fail(err, errcap, "bad mnemonic '%.*s'", (int)len, p);
     for (i = 0; i < len; i++) {
         unsigned char ch = (unsigned char)p[i];
-        if (!(isalnum(ch) || (i == 0 && ch == '.')))
+        if (!(t13_isalnum(ch) || (i == 0 && ch == '.')))
             return fail(err, errcap, "bad mnemonic '%.*s'", (int)len, p);
-        out->mnem[i] = (char)toupper(ch);
+        out->mnem[i] = (char)t13_toupper(ch);
     }
     out->mnem[len] = '\0';
 
