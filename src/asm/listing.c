@@ -11,7 +11,6 @@
  * place. Rows are right-trimmed. Format: docs/asm.md section 7.
  */
 #include <stdio.h>
-#include <string.h>
 
 #include "asm.h"
 
@@ -38,7 +37,7 @@ static void row(FILE *out, int addr, const uint16_t *w, int nw, const char *src)
     else
         snprintf(line, sizeof line, "%-4s  %-14s  %s", "", words, src);
 
-    len = strlen(line);
+    len = t13_strlen(line);
     while (len > 0 && line[len - 1] == ' ')
         line[--len] = '\0';
     fprintf(out, "%s\n", line);

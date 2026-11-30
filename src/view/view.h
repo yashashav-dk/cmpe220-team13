@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 #include "isa.h"
+#include "util.h"
 
 enum {
     VW_MEM_SIZE = 0x0400,
@@ -28,6 +29,7 @@ enum {
     VW_MAX_SYMS = 128,
     VW_NAME_MAX = 32,
     VW_MAX_WRITES = 8,      /* MEM lines accepted per step       */
+    VW_MAX_STEPS = 20000,   /* steps kept; t13sim stops at 10000 by default */
     VW_MSG_MAX = 128
 };
 
@@ -74,7 +76,9 @@ typedef struct {
 /* ---- read.c ---------------------------------------------------------- */
 
 /* Parse the trace in text[0..len). Returns 0, or the 1-based number of
- * the bad line with the message in err. On success free with vw_free(). */
+ * the bad line with the message in err. Steps are kept in one fixed array
+ * of VW_MAX_STEPS (no malloc), so only one trace is loaded at a time;
+ * vw_free() marks it empty. */
 int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap);
 void vw_free(vw_trace *t);
 

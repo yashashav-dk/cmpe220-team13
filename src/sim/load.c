@@ -17,9 +17,7 @@
  */
 #include "sim.h"
 
-#include <ctype.h>
 #include <stdarg.h>
-#include <string.h>
 
 enum { LINE_MAX_LEN = 255 };
 
@@ -37,7 +35,7 @@ static const struct {
 
 void sim_reset_registers(sim_cpu *cpu, uint16_t entry)
 {
-    memset(cpu->reg, 0, sizeof cpu->reg);
+    t13_memset(cpu->reg, 0, sizeof cpu->reg);
     cpu->reg[REG_SP] = SIM_SP_INIT;
     cpu->pc = entry;
     cpu->ir = 0;
@@ -64,9 +62,9 @@ static int hex4(const char *s, size_t n, uint16_t *out)
         return -1;
     for (i = 0; i < 4; i++) {
         int c = (unsigned char)s[i];
-        if (!isxdigit(c))
+        if (!t13_isxdigit(c))
             return -1;
-        v = v * 16 + (unsigned)(isdigit(c) ? c - '0' : tolower(c) - 'a' + 10);
+        v = v * 16 + (unsigned)(t13_isdigit(c) ? c - '0' : t13_tolower(c) - 'a' + 10);
     }
     *out = (uint16_t)v;
     return 0;
@@ -104,11 +102,11 @@ static size_t next_line(const char *text, size_t len, size_t pos, char *line, in
     *too_long = n > LINE_MAX_LEN;
     if (n > LINE_MAX_LEN)
         n = LINE_MAX_LEN;
-    memcpy(line, text + pos, n);
+    t13_memcpy(line, text + pos, n);
     line[n] = '\0';
-    if ((semi = strchr(line, ';')) != NULL)
+    if ((semi = t13_strchr(line, ';')) != NULL)
         line[semi - line] = '\0';
-    n = strlen(line);
+    n = t13_strlen(line);
     while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == ' ' || line[n - 1] == '\t'))
         line[--n] = '\0';
     return end < len ? end + 1 : end;
@@ -123,7 +121,7 @@ static int load_record(sim_cpu *cpu, uint8_t *used, seg_kind seg, char *line, ch
     uint16_t addr, word;
 
     ntok = tokenize(line, tok, 64);
-    alen = strlen(tok[0]);
+    alen = t13_strlen(tok[0]);
     if (alen != 5 || tok[0][4] != ':' || hex4(tok[0], 4, &addr) != 0) {
         set_err(err, cap, "expected 'hhhh: hhhh ...'");
         return -1;
@@ -137,7 +135,7 @@ static int load_record(sim_cpu *cpu, uint8_t *used, seg_kind seg, char *line, ch
         return -1;
     }
     for (i = 1; i < ntok; i++, addr = (uint16_t)(addr + 2)) {
-        if (hex4(tok[i], strlen(tok[i]), &word) != 0) {
+        if (hex4(tok[i], t13_strlen(tok[i]), &word) != 0) {
             set_err(err, cap, "bad word '%s'", tok[i]);
             return -1;
         }
@@ -171,8 +169,8 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
     seg_kind seg = SEG_NONE;
     uint16_t v;
 
-    memset(cpu, 0, sizeof *cpu);
-    memset(used, 0, sizeof used);
+    t13_memset(cpu, 0, sizeof *cpu);
+    t13_memset(used, 0, sizeof used);
     sim_reset_registers(cpu, 0);
     err[0] = '\0';
 
@@ -188,14 +186,14 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
 
         if (state == 0) {
             ntok = tokenize(line, tok, 4);
-            if (ntok != 2 || strcmp(tok[0], "T13IMG") != 0 || strcmp(tok[1], "1") != 0) {
+            if (ntok != 2 || t13_strcmp(tok[0], "T13IMG") != 0 || t13_strcmp(tok[1], "1") != 0) {
                 set_err(err, errcap, "expected 'T13IMG 1'");
                 return lineno;
             }
             state = 1;
         } else if (state == 1) {
             ntok = tokenize(line, tok, 4);
-            if (ntok != 2 || strcmp(tok[0], "ENTRY") != 0 || hex4(tok[1], strlen(tok[1]), &v) != 0) {
+            if (ntok != 2 || t13_strcmp(tok[0], "ENTRY") != 0 || hex4(tok[1], t13_strlen(tok[1]), &v) != 0) {
                 set_err(err, errcap, "expected 'ENTRY hhhh'");
                 return lineno;
             }
@@ -206,9 +204,9 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
             }
             sim_reset_registers(cpu, v);
             state = 2;
-        } else if (strncmp(line, "SYM", 3) == 0 && (line[3] == ' ' || line[3] == '\t')) {
+        } else if (t13_strncmp(line, "SYM", 3) == 0 && (line[3] == ' ' || line[3] == '\t')) {
             ntok = tokenize(line, tok, 4);
-            if (ntok != 3 || strlen(tok[1]) > SIM_NAME_MAX || hex4(tok[2], strlen(tok[2]), &v) != 0) {
+            if (ntok != 3 || t13_strlen(tok[1]) > SIM_NAME_MAX || hex4(tok[2], t13_strlen(tok[2]), &v) != 0) {
                 set_err(err, errcap, "expected 'SYM name hhhh'");
                 return lineno;
             }
@@ -216,18 +214,18 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
                 set_err(err, errcap, "too many symbols (max %d)", SIM_MAX_SYMS);
                 return lineno;
             }
-            strcpy(cpu->sym[cpu->nsym].name, tok[1]);
+            t13_strlcpy(cpu->sym[cpu->nsym].name, tok[1], sizeof cpu->sym[cpu->nsym].name);
             cpu->sym[cpu->nsym].addr = v;
             cpu->nsym++;
-        } else if (strncmp(line, "SEG", 3) == 0 && (line[3] == ' ' || line[3] == '\t')) {
+        } else if (t13_strncmp(line, "SEG", 3) == 0 && (line[3] == ' ' || line[3] == '\t')) {
             ntok = tokenize(line, tok, 4);
-            if (ntok != 3 || hex4(tok[2], strlen(tok[2]), &v) != 0) {
+            if (ntok != 3 || hex4(tok[2], t13_strlen(tok[2]), &v) != 0) {
                 set_err(err, errcap, "expected 'SEG TEXT|DATA hhhh'");
                 return lineno;
             }
-            if (strcmp(tok[1], "TEXT") == 0)
+            if (t13_strcmp(tok[1], "TEXT") == 0)
                 seg = SEG_TEXT;
-            else if (strcmp(tok[1], "DATA") == 0)
+            else if (t13_strcmp(tok[1], "DATA") == 0)
                 seg = SEG_DATA;
             else {
                 set_err(err, errcap, "unknown segment '%s'", tok[1]);

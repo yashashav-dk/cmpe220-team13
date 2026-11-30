@@ -5,8 +5,11 @@
  *   waterfall  one row per executed instruction: the registers and memory
  *              words that change during the run, changed cells marked
  *   grid       the program's memory block after loading and at the end
- *   blocks     the same block again after every instruction
- *   loaded     the executable as loaded: Text decoded, Data with labels
+ *   blocks     the memory block (code + data + stack in use) after loading
+ *              and after every instruction, one word per row in hex,
+ *              binary and ASCII
+ *   loaded     the executable as loaded: Text in binary, hex and decoded,
+ *              Data with labels
  *   segments   Text / Data / Heap / Stack at load, at every CALL and RET,
  *              and at HALT; the stack 4 words per row, one frame per row
  *
@@ -16,8 +19,6 @@
 #include "view.h"
 
 #include <stdarg.h>
-#include <stdlib.h>
-#include <string.h>
 
 static const char *const REG_NAMES[REG_COUNT] = {
     "R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7",
@@ -100,7 +101,7 @@ static void apply_step(const vw_trace *t, unsigned k, uint8_t *mem)
 static void final_mem(const vw_trace *t, uint8_t *mem)
 {
     unsigned k;
-    memcpy(mem, t->mem0, VW_MEM_SIZE);
+    t13_memcpy(mem, t->mem0, VW_MEM_SIZE);
     for (k = 1; k <= t->nsteps; k++)
         apply_step(t, k, mem);
 }
@@ -109,7 +110,7 @@ static void final_mem(const vw_trace *t, uint8_t *mem)
 static void written_words(const vw_trace *t, uint8_t *written)
 {
     unsigned k, i;
-    memset(written, 0, VW_MEM_SIZE / 2);
+    t13_memset(written, 0, VW_MEM_SIZE / 2);
     for (k = 0; k < t->nsteps; k++)
         for (i = 0; i < t->step[k].nwrites; i++)
             written[t->step[k].write[i].addr / 2] = 1;
@@ -187,6 +188,31 @@ static void code_ref(const vw_trace *t, uint16_t addr, char *buf, size_t cap)
         snprintf(buf, cap, "%s", best->name);
     else
         snprintf(buf, cap, "%s+%X", best->name, (unsigned)(addr - best->addr));
+}
+
+/* w as 16 binary digits, most significant first, a space every 4 bits:
+ * 0x0040 -> "0000 0000 0100 0000". */
+static void bin16(uint16_t w, char out[20])
+{
+    int bit, i = 0;
+    for (bit = 15; bit >= 0; bit--) {
+        out[i++] = (char)('0' + ((w >> bit) & 1u));
+        if (bit % 4 == 0 && bit > 0)
+            out[i++] = ' ';
+    }
+    out[i] = '\0';
+}
+
+/* The two bytes of the word at addr, in memory order (little-endian: low
+ * byte first), as ASCII; a byte outside 0x20-0x7E prints as '.'. */
+static void ascii2(const uint8_t *mem, uint16_t addr, char out[3])
+{
+    int i;
+    for (i = 0; i < 2; i++) {
+        uint8_t b = mem[addr + i];
+        out[i] = (char)(b >= 0x20 && b <= 0x7E ? b : '.');
+    }
+    out[2] = '\0';
 }
 
 static const char *end_name(vw_end e)
@@ -302,8 +328,8 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
         lb_emit(&lb, out);
     }
 
-    memcpy(mem, t->mem0, sizeof mem);
-    memcpy(prev, mem, sizeof prev);
+    t13_memcpy(mem, t->mem0, sizeof mem);
+    t13_memcpy(prev, mem, sizeof prev);
     for (k = 0; k <= t->nsteps; k++) {
         const vw_state *st = state_at(t, k), *ps = state_at(t, k ? k - 1 : 0);
         if (k > 0)
@@ -347,7 +373,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
             }
             lb_emit(&lb, out);
         }
-        memcpy(prev, mem, sizeof prev);
+        t13_memcpy(prev, mem, sizeof prev);
     }
 
     if (fmt == VW_HTML) {
@@ -456,37 +482,147 @@ void vw_grid(const vw_trace *t, FILE *out, vw_format fmt)
     grid_rows(t, out, fmt, final, t->mem0, rows, nrows);
 }
 
-void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
+/* Words of the memory block, in address order: the code, then every Data,
+ * Heap or Stack word that has a symbol, is non-zero after loading, or is
+ * written during the run. */
+static unsigned block_words(const vw_trace *t, uint16_t *words)
 {
-    static uint8_t final[VW_MEM_SIZE], mem[VW_MEM_SIZE], prev[VW_MEM_SIZE];
-    uint16_t rows[VW_MEM_SIZE / 16];
-    unsigned nrows, k;
+    static uint8_t written[VW_MEM_SIZE / 2];
+    unsigned n = 0, a, end = code_end(t);
 
-    final_mem(t, final);
-    nrows = block_rows(t, final, rows);
-    memcpy(mem, t->mem0, sizeof mem);
+    written_words(t, written);
+    for (a = 0; a < end; a += 2)
+        words[n++] = (uint16_t)a;
+    for (a = VW_DATA_BASE; a < VW_MEM_SIZE; a += 2)
+        if (vw_word(t->mem0, (uint16_t)a) != 0 || written[a / 2] || vw_sym_at(t, (uint16_t)a) != NULL)
+            words[n++] = (uint16_t)a;
+    return n;
+}
+
+/* note[a/2] for each Text word below code_end: the instruction that starts
+ * there, or "(EXT word)" for the second word of a two-word instruction. */
+static void code_notes(const vw_trace *t, char (*note)[48])
+{
+    unsigned a = 0, end = code_end(t);
+
+    while (a < end) {
+        uint8_t b[4] = {0, 0, 0, 0};
+        isa_insn in;
+        size_t len = 2;
+
+        t13_memcpy(b, t->mem0 + a, 4);
+        if (isa_decode(b, 4, &in, &len) == ISA_OK) {
+            isa_disasm(&in, note[a / 2], sizeof note[a / 2]);
+        } else {
+            snprintf(note[a / 2], sizeof note[a / 2], ".word 0x%04X", (unsigned)vw_word(t->mem0, (uint16_t)a));
+            len = 2;
+        }
+        if (len == 4 && a + 2 < end)
+            snprintf(note[a / 2 + 1], sizeof note[a / 2 + 1], "(EXT word)");
+        a += (unsigned)len;
+    }
+}
+
+/* CONTENT of a Data, Heap or Stack word: its symbol, and where SP and FP
+ * point after this step. */
+static void data_note(const vw_trace *t, const vw_state *st, uint16_t a, char *buf, size_t cap)
+{
+    const char *sym = vw_sym_at(t, a);
+    int sp = a >= VW_HEAP_BASE && st->reg[REG_SP] == a, fp = a >= VW_HEAP_BASE && st->reg[REG_FP] == a;
+
+    snprintf(buf, cap, "%s%s%s", sym ? sym : "", sym && (sp || fp) ? " " : "",
+             sp && fp ? "<- FP = SP" : sp ? "<- SP" : fp ? "<- FP" : "");
+}
+
+/* One memory block: a row per word with HEX, BINARY, ASCII and CONTENT;
+ * words that differ from prev (NULL: none) are marked. */
+static void block_table(const vw_trace *t, FILE *out, vw_format fmt, const uint8_t *mem, const uint8_t *prev,
+                        const vw_state *st, const uint16_t *words, unsigned n, char (*note)[48])
+{
+    line_buf lb = {{0}, 0};
+    unsigned i;
 
     if (fmt == VW_HTML)
+        fputs("<table class=\"t13 mem\">\n<thead><tr><th>Seg</th><th>Addr</th><th>Hex</th><th>Binary</th>"
+              "<th>ASCII</th><th>Content</th></tr></thead>\n<tbody>\n",
+              out);
+    else {
+        lb_printf(&lb, "%-5s  %-4s  %-5s  %-19s  %-5s  %s", "SEG", "ADDR", "HEX", "BINARY", "ASCII", "CONTENT");
+        lb_emit(&lb, out);
+    }
+    for (i = 0; i < n; i++) {
+        uint16_t a = words[i], v = vw_word(mem, a);
+        int chg = prev != NULL && v != vw_word(prev, a);
+        char bin[20], asc[3], dnote[64];
+        const char *content = dnote;
+
+        bin16(v, bin);
+        ascii2(mem, a, asc);
+        if (a < VW_DATA_BASE)
+            content = note[a / 2];
+        else
+            data_note(t, st, a, dnote, sizeof dnote);
+
+        if (fmt == VW_HTML) {
+            fprintf(out, "<tr class=\"%s\"><td>%s</td><td>%04X</td><td%s>%04X</td><td class=\"bin%s\">%s</td>"
+                         "<td class=\"asc%s\">",
+                    seg_name(a), seg_name(a), (unsigned)a, chg ? " class=\"chg\"" : "", (unsigned)v, chg ? " chg" : "",
+                    bin, chg ? " chg" : "");
+            html_esc(out, asc);
+            fputs("</td><td class=\"ins\">", out);
+            html_esc(out, content);
+            fputs("</td></tr>\n", out);
+        } else {
+            lb_printf(&lb, "%-5s  %04X  %04X%c  %s  %s     %s", seg_name(a), (unsigned)a, (unsigned)v, chg ? '*' : ' ',
+                      bin, asc, content);
+            lb_emit(&lb, out);
+        }
+    }
+    if (fmt == VW_HTML)
+        fputs("</tbody>\n</table>\n", out);
+}
+
+void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
+{
+    static uint8_t mem[VW_MEM_SIZE], prev[VW_MEM_SIZE];
+    static uint16_t words[VW_MEM_SIZE / 2];
+    static char note[VW_DATA_BASE / 2][48];
+    unsigned n, k;
+
+    t13_memset(note, 0, sizeof note);
+    n = block_words(t, words);
+    code_notes(t, note);
+    t13_memcpy(mem, t->mem0, sizeof mem);
+
+    if (fmt == VW_HTML) {
         fputs("<figure class=\"t13fig\">\n<div class=\"blocks\">\n", out);
+        fputs("<div class=\"block\"><div class=\"bhead\">After loading (before step 1)</div>\n", out);
+        block_table(t, out, fmt, mem, NULL, &t->state0, words, n, note);
+        fputs("</div>\n", out);
+    } else {
+        fprintf(out, "Memory block after loading (before step 1)\n");
+        block_table(t, out, fmt, mem, NULL, &t->state0, words, n, note);
+    }
     for (k = 1; k <= t->nsteps; k++) {
-        memcpy(prev, mem, sizeof prev);
+        t13_memcpy(prev, mem, sizeof prev);
         apply_step(t, k, mem);
         if (fmt == VW_HTML) {
-            fprintf(out, "<div class=\"block\"><div class=\"bhead\">Step %u: <code>", k);
+            fprintf(out, "<div class=\"block\"><div class=\"bhead\">After step %u of %u: <code>", k, t->nsteps);
             html_esc(out, t->step[k - 1].text);
             fputs("</code></div>\n", out);
-            grid_rows(t, out, fmt, mem, prev, rows, nrows);
+            block_table(t, out, fmt, mem, prev, state_at(t, k), words, n, note);
             fputs("</div>\n", out);
         } else {
-            fprintf(out, "%sAfter step %u: %s\n", k > 1 ? "\n" : "", k, t->step[k - 1].text);
-            grid_rows(t, out, fmt, mem, prev, rows, nrows);
+            fprintf(out, "\nMemory block after step %u of %u: %s   (* = changed by this step)\n", k, t->nsteps,
+                    t->step[k - 1].text);
+            block_table(t, out, fmt, mem, prev, state_at(t, k), words, n, note);
         }
     }
     if (fmt == VW_HTML) {
         fputs("</div>\n", out);
         caption_start(t, out);
-        fputs("the memory block after every executed instruction; shaded = written by that "
-              "instruction.</figcaption>\n</figure>\n",
+        fputs("the memory block (code, data and stack in use) in hex, binary and ASCII, after loading and after "
+              "every executed instruction; shaded = written by that instruction.</figcaption>\n</figure>\n",
               out);
     }
 }
@@ -511,8 +647,8 @@ static int label_width(const vw_trace *t, uint16_t lo, uint16_t hi)
     unsigned i;
     int w = 6;
     for (i = 0; i < t->nsym; i++)
-        if (t->sym[i].addr >= lo && t->sym[i].addr < hi && (int)strlen(t->sym[i].name) > w)
-            w = (int)strlen(t->sym[i].name);
+        if (t->sym[i].addr >= lo && t->sym[i].addr < hi && (int)t13_strlen(t->sym[i].name) > w)
+            w = (int)t13_strlen(t->sym[i].name);
     return w;
 }
 
@@ -525,22 +661,22 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
 
     if (fmt == VW_HTML)
         fputs("<figure class=\"t13fig\">\n<table class=\"t13 loaded\">\n<thead><tr><th>Seg</th><th>Addr</th>"
-              "<th>Words</th><th>Label</th><th>Decoded</th></tr></thead>\n<tbody>\n",
+              "<th>Binary</th><th>Hex</th><th>Label</th><th>Decoded</th></tr></thead>\n<tbody>\n",
               out);
     else
-        fprintf(out, "Executable loaded into memory (ENTRY %04X)\n\nTEXT   %04X-%04X  code, decoded\n"
-                     "ADDR  WORDS      %-*s  INSTRUCTION\n",
-                (unsigned)t->entry, 0u, (unsigned)(end ? end - 1 : 0), lw, "LABEL");
+        fprintf(out, "Executable loaded into memory (ENTRY %04X)\n\nTEXT   %04X-%04X  code: binary, hex and decoded\n"
+                     "ADDR  %-40s  WORDS      %-*s  INSTRUCTION\n",
+                (unsigned)t->entry, 0u, (unsigned)(end ? end - 1 : 0), "BINARY", lw, "LABEL");
 
     for (a = 0; a < end;) {
         uint8_t b[4] = {0, 0, 0, 0};
         isa_insn in;
         size_t len = 2;
-        char text[64], words[16], ref[48] = "";
+        char text[64], words[16], ref[48] = "", bin1[20], bin2[20] = "", bins[48];
         const char *lbl = vw_sym_at(t, (uint16_t)a);
         uint16_t w = vw_word(t->mem0, (uint16_t)a);
 
-        memcpy(b, t->mem0 + a, a + 4 <= VW_MEM_SIZE ? 4 : 2);
+        t13_memcpy(b, t->mem0 + a, a + 4 <= VW_MEM_SIZE ? 4 : 2);
         if (isa_decode(b, 4, &in, &len) == ISA_OK) {
             isa_disasm(&in, text, sizeof text);
             if (in.has_ext && (in.op == OP_JMP || in.op == OP_CALL || (in.op == OP_MOV && in.mode >= 6))) {
@@ -552,13 +688,18 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
             snprintf(text, sizeof text, ".word 0x%04X", (unsigned)w);
             len = 2;
         }
-        if (len == 4)
+        bin16(w, bin1);
+        if (len == 4) {
             snprintf(words, sizeof words, "%04X %04X", (unsigned)w, (unsigned)vw_word(t->mem0, (uint16_t)(a + 2)));
-        else
+            bin16(vw_word(t->mem0, (uint16_t)(a + 2)), bin2);
+        } else {
             snprintf(words, sizeof words, "%04X", (unsigned)w);
+        }
+        snprintf(bins, sizeof bins, "%s%s%s", bin1, bin2[0] ? "  " : "", bin2);
 
         if (fmt == VW_HTML) {
-            fprintf(out, "<tr class=\"TEXT\"><td>%s</td><td>%04X</td><td>%s</td><td>", a == 0 ? "TEXT" : "", a, words);
+            fprintf(out, "<tr class=\"TEXT\"><td>%s</td><td>%04X</td><td class=\"bin\">%s%s%s</td><td>%s</td><td>",
+                    a == 0 ? "TEXT" : "", a, bin1, bin2[0] ? "<br>" : "", bin2, words);
             if (lbl)
                 html_esc(out, lbl);
             fputs("</td><td class=\"ins\">", out);
@@ -570,7 +711,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
             }
             fputs("</td></tr>\n", out);
         } else {
-            lb_printf(&lb, "%04X  %-9s  %-*s  %s", a, words, lw, lbl ? lbl : "", text);
+            lb_printf(&lb, "%04X  %-40s  %-9s  %-*s  %s", a, bins, words, lw, lbl ? lbl : "", text);
             if (ref[0])
                 lb_printf(&lb, "   -> %s", ref);
             lb_emit(&lb, out);
@@ -579,28 +720,31 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
     }
 
     if (fmt != VW_HTML)
-        fprintf(out, "\nDATA   0100-017F  globals\nADDR  WORD  %-*s  VALUE\n", lw, "LABEL");
+        fprintf(out, "\nDATA   0100-017F  globals\nADDR  %-19s  WORD  %-*s  VALUE\n", "BINARY", lw, "LABEL");
     for (a = VW_DATA_BASE; a < dend; a += 2) {
         const char *lbl = vw_sym_at(t, (uint16_t)a);
         uint16_t w = vw_word(t->mem0, (uint16_t)a);
+        char bin[20];
+        bin16(w, bin);
         if (fmt == VW_HTML) {
-            fprintf(out, "<tr class=\"DATA\"><td>%s</td><td>%04X</td><td>%04X</td><td>", a == VW_DATA_BASE ? "DATA" : "",
-                    a, (unsigned)w);
+            fprintf(out, "<tr class=\"DATA\"><td>%s</td><td>%04X</td><td class=\"bin\">%s</td><td>%04X</td><td>",
+                    a == VW_DATA_BASE ? "DATA" : "", a, bin, (unsigned)w);
             if (lbl)
                 html_esc(out, lbl);
             fprintf(out, "</td><td class=\"ins\">.word %u</td></tr>\n", (unsigned)w);
         } else {
-            lb_printf(&lb, "%04X  %04X  %-*s  %u", a, (unsigned)w, lw, lbl ? lbl : "", (unsigned)w);
+            lb_printf(&lb, "%04X  %s  %04X  %-*s  %u", a, bin, (unsigned)w, lw, lbl ? lbl : "", (unsigned)w);
             lb_emit(&lb, out);
         }
     }
     if (fmt == VW_HTML) {
-        fprintf(out, "<tr class=\"HEAP\"><td>HEAP</td><td>0180&ndash;027F</td><td colspan=\"3\">all 0 at load"
-                     "</td></tr>\n<tr class=\"STACK\"><td>STACK</td><td>0280&ndash;03FF</td><td colspan=\"3\">"
+        fprintf(out, "<tr class=\"HEAP\"><td>HEAP</td><td>0180&ndash;027F</td><td colspan=\"4\">all 0 at load"
+                     "</td></tr>\n<tr class=\"STACK\"><td>STACK</td><td>0280&ndash;03FF</td><td colspan=\"4\">"
                      "all 0 at load; SP = %04X</td></tr>\n</tbody>\n</table>\n",
                 (unsigned)t->state0.reg[REG_SP]);
         caption_start(t, out);
-        fprintf(out, "executable as loaded into memory, decoded (ENTRY %04X, PC = ENTRY, SP = %04X).</figcaption>\n"
+        fprintf(out, "executable as loaded into memory: each word coded in binary, with hex and decoded form "
+                     "(ENTRY %04X, PC = ENTRY, SP = %04X).</figcaption>\n"
                      "</figure>\n",
                 (unsigned)t->entry, (unsigned)t->state0.reg[REG_SP]);
     } else {
@@ -646,7 +790,7 @@ static void layout(const vw_trace *t, seg_layout *L)
     uint16_t lowest = t->state0.reg[REG_SP];
 
     written_words(t, written);
-    memset(L, 0, sizeof *L);
+    t13_memset(L, 0, sizeof *L);
     L->text_end = code_end(t);
     for (a = VW_DATA_BASE; a < VW_HEAP_BASE; a += 2)
         if (vw_word(t->mem0, (uint16_t)a) != 0 || written[a / 2] || vw_sym_at(t, (uint16_t)a))
@@ -823,8 +967,8 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
     unsigned k, idx = 0, prev_k = 0;
 
     layout(t, &L);
-    memcpy(mem, t->mem0, sizeof mem);
-    memcpy(prev, mem, sizeof prev);
+    t13_memcpy(mem, t->mem0, sizeof mem);
+    t13_memcpy(prev, mem, sizeof prev);
     snapshot(t, out, fmt, &L, idx++, 0, 0, mem, prev);
     for (k = 1; k <= t->nsteps; k++) {
         apply_step(t, k, mem);
@@ -833,7 +977,7 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
         if (fmt != VW_HTML)
             fputc('\n', out);
         snapshot(t, out, fmt, &L, idx++, k, prev_k, mem, prev);
-        memcpy(prev, mem, sizeof prev);
+        t13_memcpy(prev, mem, sizeof prev);
         prev_k = k;
     }
 }

@@ -180,6 +180,45 @@ static void test_read_crlf_and_comments(void)
 #define FLAGS0 "FLAGS Z=0 N=0 C=0\n"
 #define START HDR REGS_A FLAGS0
 
+/* The viewer keeps steps in a fixed array: one step too many must be a
+ * clean error at that STEP line, not an overflow. */
+static char big[(VW_MAX_STEPS + 2) * 200];
+
+/* Each append checks snprintf's result before moving n, so n never passes
+ * the end of big; a trace that does not fit fails the test instead. */
+static void test_read_too_many_steps(void)
+{
+    size_t n = 0;
+    unsigned k;
+    int w;
+
+    w = snprintf(big, sizeof big, "%s", START);
+    if (w < 0 || (size_t)w >= sizeof big) {
+        CHECK(0);
+        return;
+    }
+    n = (size_t)w;
+    for (k = 1; k <= VW_MAX_STEPS + 1; k++) {
+        w = snprintf(big + n, sizeof big - n, "STEP %u PC=0000 IR=0000 ; HALT\n" REGS_A FLAGS0, k);
+        if (w < 0 || (size_t)w >= sizeof big - n) {
+            CHECK(0);
+            return;
+        }
+        n += (size_t)w;
+    }
+    w = snprintf(big + n, sizeof big - n, "END HALT PC=0002 STEPS=%u\n", k - 1);
+    if (w < 0 || (size_t)w >= sizeof big - n) {
+        CHECK(0);
+        return;
+    }
+    n += (size_t)w;
+    CHECK(n < sizeof big);
+    /* START is 4 lines and each step 3, so STEP k is line 3k + 2. */
+    CHECK_EQ(vw_read(&T, big, n, err, sizeof err), 3 * (VW_MAX_STEPS + 1) + 2);
+    CHECK_STR(err, "trace has more than 20000 steps");
+    vw_free(&T);
+}
+
 static void test_read_errors(void)
 {
     CHECK_EQ(rd("T13TRC 2\n"), 1);
@@ -267,14 +306,55 @@ static void test_grid(void)
     vw_free(&T);
 }
 
+/* Number of times needle occurs in hay. */
+static unsigned count(const char *hay, const char *needle)
+{
+    unsigned n = 0;
+    size_t len = strlen(needle);
+    for (hay = strstr(hay, needle); hay != NULL; hay = strstr(hay + len, needle))
+        n++;
+    return n;
+}
+
 static void test_blocks(void)
 {
     const char *o;
     CHECK_EQ(rd(slurp("tests/golden/power.trc")), 0);
     o = render(vw_blocks, VW_TEXT);
-    CHECK_HAS(o, "After step 16: MOV [0x0100], R0");
-    CHECK_HAS(o, "After step 17: HALT");
-    CHECK_HAS(o, "DATA   0100  0040*0000");
+    CHECK_HAS(o, "Memory block after loading (before step 1)\n"
+                 "SEG    ADDR  HEX    BINARY               ASCII  CONTENT\n"
+                 "TEXT   0000  1100   0001 0001 0000 0000  ..     MOV R0, #1\n"
+                 "TEXT   0002  0001   0000 0000 0000 0001  ..     (EXT word)\n");
+    CHECK_HAS(o, "Memory block after step 16 of 17: MOV [0x0100], R0   (* = changed by this step)\n");
+    CHECK_HAS(o, "DATA   0100  0040*  0000 0000 0100 0000  @.     result\n");
+    CHECK_HAS(o, "Memory block after step 17 of 17: HALT");
+    CHECK_HAS(o, "DATA   0100  0040   0000 0000 0100 0000  @.     result\n");
+    CHECK_HAS(o, "TEXT   0022  0000   0000 0000 0000 0000  ..     HALT\n");
+    CHECK(strstr(o, "TEXT   0024") == NULL); /* the block ends with the code */
+    CHECK_EQ(count(o, "Memory block after step "), 17);
+    CHECK_EQ(count(o, "Memory block after loading"), 1);
+    CHECK_EQ(count(o, "TEXT   0000  1100"), 18); /* the full block every time */
+
+    o = render(vw_blocks, VW_HTML);
+    CHECK_EQ(count(o, "<div class=\"block\">"), 18);
+    CHECK_HAS(o, "<td class=\"bin\">0001 0001 0000 0000</td>");
+    CHECK_HAS(o, "<td class=\"chg\">0040</td><td class=\"bin chg\">0000 0000 0100 0000</td><td class=\"asc chg\">@.</td>");
+    vw_free(&T);
+}
+
+/* A data word whose bytes are not printable shows '.', and HTML escapes
+ * the ASCII column. LOAD words are little-endian: 4100 is bytes 00 41. */
+static void test_blocks_ascii(void)
+{
+    const char *o;
+    CHECK_EQ(rd(HDR "LOAD 0100: 4100 263C 0000 0000 0000 0000 0000 0000\n" REGS_A FLAGS0
+                "STEP 1 PC=0000 IR=0000 ; HALT\n" REGS_A FLAGS0 "END HALT PC=0002 STEPS=1\n"),
+             0);
+    o = render(vw_blocks, VW_TEXT);
+    CHECK_HAS(o, "DATA   0100  4100   0100 0001 0000 0000  .A\n");
+    CHECK_HAS(o, "DATA   0102  263C   0010 0110 0011 1100  <&\n");
+    o = render(vw_blocks, VW_HTML);
+    CHECK_HAS(o, "<td class=\"asc\">&lt;&amp;</td>");
     vw_free(&T);
 }
 
@@ -283,11 +363,14 @@ static void test_loaded(void)
     const char *o;
     CHECK_EQ(rd(slurp("tests/golden/power.trc")), 0);
     o = render(vw_loaded, VW_TEXT);
-    CHECK_HAS(o, "0000  1100 0001  main    MOV R0, #1");
-    CHECK_HAS(o, "000C  A120 0000  loop    CMP R2, #0");
-    CHECK_HAS(o, "0022  0000" "               " "HALT"); /* words 9 + 2, label 6 + 2 */
+    CHECK_HAS(o, "TEXT   0000-0023  code: binary, hex and decoded\n");
+    CHECK_HAS(o, "0000  0001 0001 0000 0000  0000 0000 0000 0001  1100 0001  main    MOV R0, #1\n");
+    CHECK_HAS(o, "000C  1010 0001 0010 0000  0000 0000 0000 0000  A120 0000  loop    CMP R2, #0\n");
+    CHECK_HAS(o, "0014  0100 0000 0000 0001" "                       " "4001" "       " "        " "MUL R0, R1\n");
     CHECK(strstr(o, "0024  0000") == NULL); /* code ends after the last instruction */
-    CHECK_HAS(o, "0100  0000  result");
+    CHECK_HAS(o, "0100  0000 0000 0000 0000  0000  result  0\n");
+    o = render(vw_loaded, VW_HTML);
+    CHECK_HAS(o, "<td class=\"bin\">0001 0001 0000 0000<br>0000 0000 0000 0001</td>");
     vw_free(&T);
 }
 
@@ -362,11 +445,13 @@ int main(void)
     test_read_power();
     test_read_crlf_and_comments();
     test_read_errors();
+    test_read_too_many_steps();
     test_read_error_end();
     test_summary();
     test_waterfall();
     test_grid();
     test_blocks();
+    test_blocks_ascii();
     test_loaded();
     test_segments();
     test_peek();

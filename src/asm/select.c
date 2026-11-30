@@ -15,7 +15,6 @@
  * NOT, PUSH and POP are pseudo-instructions, expanded in select_pseudo().
  */
 #include <stdio.h>
-#include <string.h>
 
 #include "asm.h"
 
@@ -96,7 +95,7 @@ static void fill(const stmt *s, uint8_t op, uint8_t mode, isa_insn *out)
 {
     int i, nregs = 0;
 
-    memset(out, 0, sizeof *out);
+    t13_memset(out, 0, sizeof *out);
     out->op = op;
     out->mode = mode;
     for (i = 0; i < s->nopd; i++) {
@@ -136,11 +135,11 @@ static int select_pseudo(const stmt *s, isa_insn out[2], char *err, size_t errca
         return -1;
     }
     r = s->opd[0].reg;
-    if (strcmp(s->mnem, "NOT") == 0) { /* XOR Ra, #0xFFFF */
+    if (t13_strcmp(s->mnem, "NOT") == 0) { /* XOR Ra, #0xFFFF */
         out[0] = insn(OP_XOR, 1, r, 0, 0xFFFF);
         return 1;
     }
-    if (strcmp(s->mnem, "PUSH") == 0) { /* SUB SP, #2 ; MOV [SP], Ra */
+    if (t13_strcmp(s->mnem, "PUSH") == 0) { /* SUB SP, #2 ; MOV [SP], Ra */
         out[0] = insn(OP_SUB, 1, REG_SP, 0, 2);
         out[1] = insn(OP_MOV, 4, REG_SP, r, 0);
         return 2;
@@ -155,7 +154,7 @@ static int is_pseudo(const char *name)
 {
     size_t i;
     for (i = 0; i < sizeof PSEUDOS / sizeof PSEUDOS[0]; i++)
-        if (strcmp(name, PSEUDOS[i]) == 0)
+        if (t13_strcmp(name, PSEUDOS[i]) == 0)
             return 1;
     return 0;
 }
@@ -167,7 +166,7 @@ int select_is_mnemonic(const char *upper_name)
     if (is_pseudo(upper_name))
         return 1;
     for (i = 0; i < NFORMS; i++)
-        if (strcmp(upper_name, FORMS[i].mnem) == 0)
+        if (t13_strcmp(upper_name, FORMS[i].mnem) == 0)
             return 1;
     return 0;
 }
@@ -184,7 +183,7 @@ int select_insns(const stmt *s, isa_insn out[2], char *err, size_t errcap)
         const form *f = &FORMS[i];
         int k, match;
 
-        if (strcmp(s->mnem, f->mnem) != 0)
+        if (t13_strcmp(s->mnem, f->mnem) != 0)
             continue;
         known = 1;
         match = (s->nopd == f->nopd);

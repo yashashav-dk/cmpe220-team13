@@ -19,6 +19,7 @@
 #include <stdio.h>
 
 #include "isa.h"
+#include "util.h"
 
 #define ASM_MAX_LINE 256   /* bytes per source line, including the NUL */
 #define ASM_MAX_LINES 1024 /* source lines per file                    */

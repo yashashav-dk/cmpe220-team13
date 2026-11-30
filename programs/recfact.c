@@ -6,7 +6,9 @@
  * It uses all four segments of the program layout:
  *   Text   the code of main and fact
  *   Data   the globals n and result
- *   Heap   the block that malloc returns; the answer is stored there
+ *   Heap   one word taken by a bump allocator (no malloc: the course
+ *          allows no library functions except printing); the answer
+ *          is stored there
  *   Stack  one 4-word frame per active call of fact
  *
  * Native check (tests/programs.sh): compiled with the host C compiler,
@@ -15,10 +17,12 @@
  */
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 
-uint16_t n = 5;    /* Data: 0x0100 */
-uint16_t *result;  /* Data: 0x0102, points into the Heap */
+uint16_t heap[128];          /* Heap: 0x0180-0x027F */
+
+uint16_t n = 5;              /* Data: 0x0100 */
+uint16_t *result;            /* Data: 0x0102, points into the Heap */
+uint16_t *heap_top = heap;   /* Data: 0x0104, first free Heap word */
 
 uint16_t fact(uint16_t k)
 {
@@ -29,11 +33,9 @@ uint16_t fact(uint16_t k)
 
 int main(void)
 {
-    result = malloc(sizeof *result);
-    if (result == NULL)
-        return 1;
+    result = heap_top;
+    heap_top = heap_top + 1;
     *result = fact(n);
     printf("*result=%u\n", (unsigned)*result);
-    free(result);
     return 0;
 }

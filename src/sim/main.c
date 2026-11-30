@@ -12,10 +12,7 @@
  * of steps; the trace is still written and says why. Exit 2: usage error,
  * or the image cannot be read or loaded (no trace is written).
  */
-#include <errno.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "sim.h"
 
@@ -33,9 +30,9 @@ static int usage(void)
 /* Default trace name: x.img -> x.trc, anything else -> name.trc. */
 static void default_trace_name(const char *img, char *out, size_t cap)
 {
-    size_t n = strlen(img);
+    size_t n = t13_strlen(img);
 
-    if (n > 4 && strcmp(img + n - 4, ".img") == 0)
+    if (n > 4 && t13_strcmp(img + n - 4, ".img") == 0)
         snprintf(out, cap, "%.*s.trc", (int)(n - 4), img);
     else
         snprintf(out, cap, "%s.trc", img);
@@ -48,7 +45,7 @@ static long read_image(const char *path)
     size_t n;
 
     if (f == NULL) {
-        fprintf(stderr, "t13sim: cannot open '%s': %s\n", path, strerror(errno));
+        fprintf(stderr, "t13sim: cannot open '%s'\n", path);
         return -1;
     }
     n = fread(image, 1, IMAGE_MAX + 1, f);
@@ -73,13 +70,10 @@ int main(int argc, char **argv)
     int i, line;
 
     for (i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+        if (t13_strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
             out_path = argv[++i];
-        } else if (strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
-            char *end;
-            errno = 0;
-            max_steps = strtoul(argv[++i], &end, 10);
-            if (*argv[i] == '\0' || *end != '\0' || errno != 0 || max_steps == 0 || max_steps > 10000000ul)
+        } else if (t13_strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
+            if (t13_parse_ulong(argv[++i], 10000000ul, &max_steps) != 0 || max_steps == 0)
                 return usage();
         } else if (argv[i][0] == '-' || src != NULL) {
             return usage();
@@ -102,11 +96,11 @@ int main(int argc, char **argv)
     }
 
     /* Binary mode: the trace is LF text on every OS (docs/trace.md). */
-    if (strcmp(out_path, "-") == 0) {
+    if (t13_strcmp(out_path, "-") == 0) {
         out = stdout;
         info = stderr;
     } else if ((out = fopen(out_path, "wb")) == NULL) {
-        fprintf(stderr, "t13sim: cannot write '%s': %s\n", out_path, strerror(errno));
+        fprintf(stderr, "t13sim: cannot write '%s'\n", out_path);
         return 2;
     } else {
         info = stdout;

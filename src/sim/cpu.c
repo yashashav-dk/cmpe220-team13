@@ -17,7 +17,6 @@
 #include "sim.h"
 
 #include <stdarg.h>
-#include <string.h>
 
 /* ---- RAM and bus ------------------------------------------------------ */
 
@@ -174,7 +173,7 @@ sim_status sim_step(sim_cpu *cpu, sim_step_info *info)
     int store = 0, halted = 0, set_flags = 0;
     alu_out o = {0, 0, 0, 0};
 
-    memset(info, 0, sizeof *info);
+    t13_memset(info, 0, sizeof *info);
     info->pc = pc;
 
     /* FETCH: IR <- M[PC]; EXT <- M[PC+2] if the word needs one. */
@@ -194,7 +193,7 @@ sim_status sim_step(sim_cpu *cpu, sim_step_info *info)
     next_pc = (uint16_t)(pc + len); /* PC moves on before execute */
 
     /* EXECUTE: work on copies; nothing is committed until every check passed. */
-    memcpy(reg, cpu->reg, sizeof reg);
+    t13_memcpy(reg, cpu->reg, sizeof reg);
 
     switch (in.op) {
     case OP_SYS:
@@ -280,7 +279,7 @@ sim_status sim_step(sim_cpu *cpu, sim_step_info *info)
         cpu->mem[addr] = (uint8_t)(val & 0xFFu);
         cpu->mem[addr + 1] = (uint8_t)(val >> 8);
     }
-    memcpy(cpu->reg, reg, sizeof reg);
+    t13_memcpy(cpu->reg, reg, sizeof reg);
     if (set_flags) {
         cpu->z = o.z;
         cpu->n = o.n;

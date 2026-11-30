@@ -7,8 +7,9 @@
  *   --summary      end state and the words that changed (default)
  *   --waterfall    one row per executed instruction
  *   --grid         the memory block after loading and at the end
- *   --blocks       the memory block after every instruction
- *   --loaded       the executable as loaded, decoded
+ *   --blocks       the memory block after loading and after every
+ *                  instruction: hex, binary and ASCII, one word per row
+ *   --loaded       the executable as loaded: binary, hex and decoded
  *   --segments     Text / Data / Heap / Stack at load, each CALL, RET, HALT
  *   --peek EXPR    print NAME=value for EXPR = NAME (M[NAME]) or *NAME
  *
@@ -18,9 +19,7 @@
  * Exit 0: done. Exit 1: --peek could not evaluate EXPR. Exit 2: usage
  * error, or the trace cannot be read or is malformed (path:line: message).
  */
-#include <errno.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "view.h"
 
@@ -48,16 +47,16 @@ int main(int argc, char **argv)
 
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
-        if (strcmp(a, "--summary") == 0) view = vw_summary, nviews++;
-        else if (strcmp(a, "--waterfall") == 0) view = vw_waterfall, nviews++;
-        else if (strcmp(a, "--grid") == 0) view = vw_grid, nviews++;
-        else if (strcmp(a, "--blocks") == 0) view = vw_blocks, nviews++;
-        else if (strcmp(a, "--loaded") == 0) view = vw_loaded, nviews++;
-        else if (strcmp(a, "--segments") == 0) view = vw_segments, nviews++;
-        else if (strcmp(a, "--peek") == 0 && i + 1 < argc) peek = argv[++i], nviews++;
-        else if (strcmp(a, "--html") == 0) fmt = VW_HTML;
-        else if (strcmp(a, "--name") == 0 && i + 1 < argc) name = argv[++i];
-        else if (strcmp(a, "-o") == 0 && i + 1 < argc) out_path = argv[++i];
+        if (t13_strcmp(a, "--summary") == 0) view = vw_summary, nviews++;
+        else if (t13_strcmp(a, "--waterfall") == 0) view = vw_waterfall, nviews++;
+        else if (t13_strcmp(a, "--grid") == 0) view = vw_grid, nviews++;
+        else if (t13_strcmp(a, "--blocks") == 0) view = vw_blocks, nviews++;
+        else if (t13_strcmp(a, "--loaded") == 0) view = vw_loaded, nviews++;
+        else if (t13_strcmp(a, "--segments") == 0) view = vw_segments, nviews++;
+        else if (t13_strcmp(a, "--peek") == 0 && i + 1 < argc) peek = argv[++i], nviews++;
+        else if (t13_strcmp(a, "--html") == 0) fmt = VW_HTML;
+        else if (t13_strcmp(a, "--name") == 0 && i + 1 < argc) name = argv[++i];
+        else if (t13_strcmp(a, "-o") == 0 && i + 1 < argc) out_path = argv[++i];
         else if (a[0] == '-' || src != NULL) return usage();
         else src = a;
     }
@@ -65,7 +64,7 @@ int main(int argc, char **argv)
         return usage();
 
     if ((f = fopen(src, "rb")) == NULL) {
-        fprintf(stderr, "t13view: cannot open '%s': %s\n", src, strerror(errno));
+        fprintf(stderr, "t13view: cannot open '%s'\n", src);
         return 2;
     }
     n = fread(text, 1, TRACE_MAX + 1, f);
@@ -82,7 +81,7 @@ int main(int argc, char **argv)
     snprintf(trace.name, sizeof trace.name, "%s", name ? name : "");
 
     if (out_path != NULL && (out = fopen(out_path, "wb")) == NULL) {
-        fprintf(stderr, "t13view: cannot write '%s': %s\n", out_path, strerror(errno));
+        fprintf(stderr, "t13view: cannot write '%s'\n", out_path);
         vw_free(&trace);
         return 2;
     }

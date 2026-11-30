@@ -15,10 +15,8 @@
  * (the first ASM_MAX_ERRORS are kept) so the user sees them in one run.
  * Directives and segment bounds: docs/asm.md sections 4 and 6.
  */
-#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "asm.h"
 
@@ -50,7 +48,7 @@ static void error(asm_unit *u, int line, const char *fmt, ...)
             vsnprintf(msg + n, sizeof msg - (size_t)n, fmt, ap);
             va_end(ap);
         }
-        memcpy(u->errors[u->nerrors], msg, sizeof msg);
+        t13_memcpy(u->errors[u->nerrors], msg, sizeof msg);
     }
     u->nerrors++;
 }
@@ -62,8 +60,8 @@ static void split_lines(asm_unit *u, const char *text)
     const char *p = text;
 
     while (*p != '\0') {
-        const char *end = strchr(p, '\n');
-        size_t len = end ? (size_t)(end - p) : strlen(p);
+        const char *end = t13_strchr(p, '\n');
+        size_t len = end ? (size_t)(end - p) : t13_strlen(p);
         size_t keep = len;
 
         if (keep > 0 && p[keep - 1] == '\r')
@@ -77,7 +75,7 @@ static void split_lines(asm_unit *u, const char *text)
             keep = ASM_MAX_LINE - 1;
             ok[u->nlines] = -1; /* not parsed */
         }
-        memcpy(u->src[u->nlines], p, keep);
+        t13_memcpy(u->src[u->nlines], p, keep);
         u->src[u->nlines][keep] = '\0';
         u->nlines++;
         if (end == NULL)
@@ -113,7 +111,7 @@ static void define(asm_unit *u, const char *name, uint16_t value, int line, int 
     size_t i;
 
     for (i = 0; name[i] && i < ASM_NAME_LEN - 1; i++)
-        upper[i] = (char)toupper((unsigned char)name[i]);
+        upper[i] = (char)t13_toupper((unsigned char)name[i]);
     upper[i] = '\0';
 
     if (parse_is_register(name, &reg)) {
@@ -155,14 +153,14 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
     uint16_t v;
     int k;
 
-    if (strcmp(d, ".TEXT") == 0 || strcmp(d, ".DATA") == 0) {
+    if (t13_strcmp(d, ".TEXT") == 0 || t13_strcmp(d, ".DATA") == 0) {
         if (s->nopd != 0)
             error(u, s->line, "%s takes no operands", d[1] == 'T' ? ".text" : ".data");
         else
             *cur = d[1] == 'T' ? SEG_TEXT : SEG_DATA;
         return;
     }
-    if (strcmp(d, ".EQU") == 0) {
+    if (t13_strcmp(d, ".EQU") == 0) {
         if (s->nopd != 2 || s->opd[0].kind != OPD_VALUE || !s->opd[0].is_sym || s->opd[1].kind != OPD_VALUE) {
             error(u, s->line, ".equ needs NAME, value");
             return;
@@ -171,7 +169,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
             define(u, s->opd[0].sym, v, s->line, 0);
         return;
     }
-    if (strcmp(d, ".ORG") == 0) {
+    if (t13_strcmp(d, ".ORG") == 0) {
         if (s->nopd != 1 || s->opd[0].kind != OPD_VALUE) {
             error(u, s->line, ".org needs one address");
             return;
@@ -189,7 +187,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
             loc[*cur] = v;
         return;
     }
-    if (strcmp(d, ".WORD") == 0) {
+    if (t13_strcmp(d, ".WORD") == 0) {
         if (s->nopd == 0) {
             error(u, s->line, ".word needs at least one value");
             return;
@@ -203,7 +201,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
         reserve(u, loc, *cur, 2u * (unsigned)s->nopd, s->line, overflowed);
         return;
     }
-    if (strcmp(d, ".SPACE") == 0) {
+    if (t13_strcmp(d, ".SPACE") == 0) {
         if (s->nopd != 1 || s->opd[0].kind != OPD_VALUE) {
             error(u, s->line, ".space needs an even size > 0");
             return;
@@ -315,7 +313,7 @@ static chunk *new_chunk(asm_unit *u, const stmt *s, uint16_t addr)
         return NULL;
     }
     c = &u->chunks[u->nchunks++];
-    memset(c, 0, sizeof *c);
+    t13_memset(c, 0, sizeof *c);
     c->addr = addr;
     c->seg = s->seg;
     c->line = s->line;
@@ -387,7 +385,7 @@ static void pass2(asm_unit *u)
 
         if (!ok[i] || s->mnem[0] == '\0')
             continue;
-        if (strcmp(s->mnem, ".WORD") == 0) {
+        if (t13_strcmp(s->mnem, ".WORD") == 0) {
             if (resolve(u, s))
                 emit_word_line(u, s);
         } else if (s->mnem[0] != '.') {
@@ -406,8 +404,8 @@ static void pass2(asm_unit *u)
 
 static void start_unit(const char *name, asm_unit *u)
 {
-    memset(u, 0, sizeof *u);
-    memset(ok, 0, sizeof ok);
+    t13_memset(u, 0, sizeof *u);
+    t13_memset(ok, 0, sizeof ok);
     snprintf(u->name, sizeof u->name, "%s", name);
     symtab_init(&u->syms);
 }

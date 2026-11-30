@@ -9,10 +9,7 @@
  */
 #include "view.h"
 
-#include <ctype.h>
 #include <stdarg.h>
-#include <stdlib.h>
-#include <string.h>
 
 enum { LINE_MAX_LEN = 511 };
 
@@ -51,16 +48,18 @@ int vw_sym_find(const vw_trace *t, const char *name, uint16_t *addr)
 {
     unsigned i;
     for (i = 0; i < t->nsym; i++)
-        if (strcmp(t->sym[i].name, name) == 0) {
+        if (t13_strcmp(t->sym[i].name, name) == 0) {
             *addr = t->sym[i].addr;
             return 0;
         }
     return -1;
 }
 
+/* Steps live in this fixed array (no malloc): one trace at a time. */
+static vw_step step_pool[VW_MAX_STEPS];
+
 void vw_free(vw_trace *t)
 {
-    free(t->step);
     t->step = NULL;
     t->nsteps = 0;
 }
@@ -81,9 +80,9 @@ static int hex4(const char *s, uint16_t *out)
 
     for (i = 0; i < 4; i++) {
         int c = (unsigned char)s[i];
-        if (!isxdigit(c))
+        if (!t13_isxdigit(c))
             return -1;
-        v = v * 16 + (unsigned)(isdigit(c) ? c - '0' : tolower(c) - 'a' + 10);
+        v = v * 16 + (unsigned)(t13_isdigit(c) ? c - '0' : t13_tolower(c) - 'a' + 10);
     }
     if (s[4] != '\0')
         return -1;
@@ -94,8 +93,8 @@ static int hex4(const char *s, uint16_t *out)
 /* "KEY=hhhh" with the expected key. */
 static int keyhex(const char *tok, const char *key, uint16_t *out)
 {
-    size_t k = strlen(key);
-    return strncmp(tok, key, k) == 0 && tok[k] == '=' ? hex4(tok + k + 1, out) : -1;
+    size_t k = t13_strlen(key);
+    return t13_strncmp(tok, key, k) == 0 && tok[k] == '=' ? hex4(tok + k + 1, out) : -1;
 }
 
 /* Decimal without leading zeros, as docs/trace.md DEC. */
@@ -107,7 +106,7 @@ static int dec(const char *s, unsigned *out)
     if (*p == '\0' || (*p == '0' && p[1] != '\0'))
         return -1;
     for (; *p; p++) {
-        if (!isdigit((unsigned char)*p))
+        if (!t13_isdigit((unsigned char)*p))
             return -1;
         v = v * 10 + (unsigned long)(*p - '0');
         if (v > 100000000ul)
@@ -140,7 +139,7 @@ static int tokenize(char *line, char **tok, int max)
 static int parse_regs(char **tok, int ntok, vw_state *st)
 {
     int r;
-    if (ntok != 1 + REG_COUNT || strcmp(tok[0], "REGS") != 0)
+    if (ntok != 1 + REG_COUNT || t13_strcmp(tok[0], "REGS") != 0)
         return -1;
     for (r = 0; r < REG_COUNT; r++)
         if (keyhex(tok[1 + r], REG_NAMES[r], &st->reg[r]) != 0)
@@ -150,8 +149,8 @@ static int parse_regs(char **tok, int ntok, vw_state *st)
 
 static int bit(const char *tok, const char *key, uint8_t *out)
 {
-    size_t k = strlen(key);
-    if (strncmp(tok, key, k) != 0 || tok[k] != '=' || (tok[k + 1] != '0' && tok[k + 1] != '1') ||
+    size_t k = t13_strlen(key);
+    if (t13_strncmp(tok, key, k) != 0 || tok[k] != '=' || (tok[k + 1] != '0' && tok[k + 1] != '1') ||
         tok[k + 2] != '\0')
         return -1;
     *out = (uint8_t)(tok[k + 1] - '0');
@@ -160,7 +159,7 @@ static int bit(const char *tok, const char *key, uint8_t *out)
 
 static int parse_flags(char **tok, int ntok, vw_state *st)
 {
-    if (ntok != 4 || strcmp(tok[0], "FLAGS") != 0)
+    if (ntok != 4 || t13_strcmp(tok[0], "FLAGS") != 0)
         return -1;
     return bit(tok[1], "Z", &st->z) | bit(tok[2], "N", &st->n) | bit(tok[3], "C", &st->c);
 }
@@ -187,15 +186,16 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
     static uint8_t mem[VW_MEM_SIZE]; /* memory rebuilt as we go */
     char line[LINE_MAX_LEN + 1];
     char *tok[24];
-    size_t pos = 0, cap = 0;
+    size_t pos = 0;
     int lineno = 0, ntok;
     rd_state state = S_HEADER;
     vw_state *pending = NULL; /* state whose FLAGS line comes next */
     uint16_t v, w;
     unsigned u;
 
-    memset(t, 0, sizeof *t);
+    t13_memset(t, 0, sizeof *t);
     err[0] = '\0';
+    t->step = step_pool;
 
     while (pos < len) {
         size_t end = pos, n;
@@ -209,14 +209,14 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
             set_err(err, errcap, "line too long (max %d characters)", LINE_MAX_LEN);
             goto fail;
         }
-        memcpy(line, text + pos, n);
+        t13_memcpy(line, text + pos, n);
         line[n] = '\0';
         pos = end < len ? end + 1 : end;
-        if ((semi = strchr(line, ';')) != NULL)
+        if ((semi = t13_strchr(line, ';')) != NULL)
             *semi = '\0';
         ntok = tokenize(line, tok, 24);
         if (ntok > 0) {
-            size_t k = strlen(tok[ntok - 1]);
+            size_t k = t13_strlen(tok[ntok - 1]);
             if (k > 0 && tok[ntok - 1][k - 1] == '\r')
                 tok[ntok - 1][k - 1] = '\0';
             if (tok[ntok - 1][0] == '\0')
@@ -230,7 +230,7 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
             goto fail;
         }
         if (state == S_HEADER) {
-            if (ntok != 2 || strcmp(tok[0], "T13TRC") != 0 || strcmp(tok[1], "1") != 0) {
+            if (ntok != 2 || t13_strcmp(tok[0], "T13TRC") != 0 || t13_strcmp(tok[1], "1") != 0) {
                 set_err(err, errcap, "expected 'T13TRC 1'");
                 goto fail;
             }
@@ -238,7 +238,7 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
             continue;
         }
         if (state == S_ENTRY) {
-            if (ntok != 2 || strcmp(tok[0], "ENTRY") != 0 || hex4(tok[1], &t->entry) != 0) {
+            if (ntok != 2 || t13_strcmp(tok[0], "ENTRY") != 0 || hex4(tok[1], &t->entry) != 0) {
                 set_err(err, errcap, "expected 'ENTRY hhhh'");
                 goto fail;
             }
@@ -262,12 +262,12 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
             continue;
         }
 
-        if (strcmp(tok[0], "SYM") == 0) {
+        if (t13_strcmp(tok[0], "SYM") == 0) {
             if (state != S_SYMS) {
                 set_err(err, errcap, "SYM line out of place (SYM lines follow ENTRY)");
                 goto fail;
             }
-            if (ntok != 3 || strlen(tok[1]) > VW_NAME_MAX || hex4(tok[2], &v) != 0) {
+            if (ntok != 3 || t13_strlen(tok[1]) > VW_NAME_MAX || hex4(tok[2], &v) != 0) {
                 set_err(err, errcap, "expected 'SYM name hhhh'");
                 goto fail;
             }
@@ -275,15 +275,15 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
                 set_err(err, errcap, "too many symbols (max %d)", VW_MAX_SYMS);
                 goto fail;
             }
-            strcpy(t->sym[t->nsym].name, tok[1]);
+            t13_strlcpy(t->sym[t->nsym].name, tok[1], sizeof t->sym[t->nsym].name);
             t->sym[t->nsym++].addr = v;
-        } else if (strcmp(tok[0], "LOAD") == 0) {
+        } else if (t13_strcmp(tok[0], "LOAD") == 0) {
             int i;
             if (state != S_SYMS && state != S_LOADS) {
                 set_err(err, errcap, "LOAD line out of place (LOAD rows come before the first REGS)");
                 goto fail;
             }
-            if (ntok != 10 || strlen(tok[1]) != 5 || tok[1][4] != ':') {
+            if (ntok != 10 || t13_strlen(tok[1]) != 5 || tok[1][4] != ':') {
                 set_err(err, errcap, "expected 'LOAD hhhh:' and 8 words");
                 goto fail;
             }
@@ -311,10 +311,10 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
                 set_err(err, errcap, "expected 'REGS' and 16 registers R0 ... R15");
                 goto fail;
             }
-            memcpy(mem, t->mem0, sizeof mem);
+            t13_memcpy(mem, t->mem0, sizeof mem);
             pending = &t->state0;
             state = S_FLAGS;
-        } else if (strcmp(tok[0], "STEP") == 0) {
+        } else if (t13_strcmp(tok[0], "STEP") == 0) {
             vw_step *s;
             if (ntok < 4 || dec(tok[1], &u) != 0) {
                 set_err(err, errcap, "expected 'STEP n PC=hhhh IR=hhhh [EXT=hhhh]'");
@@ -325,18 +325,12 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
                         t->nsteps);
                 goto fail;
             }
-            if (t->nsteps == cap) {
-                vw_step *grown;
-                cap = cap ? cap * 2 : 64;
-                grown = realloc(t->step, cap * sizeof *grown);
-                if (grown == NULL) {
-                    set_err(err, errcap, "out of memory");
-                    goto fail;
-                }
-                t->step = grown;
+            if (t->nsteps == VW_MAX_STEPS) {
+                set_err(err, errcap, "trace has more than %d steps", VW_MAX_STEPS);
+                goto fail;
             }
             s = &t->step[t->nsteps];
-            memset(s, 0, sizeof *s);
+            t13_memset(s, 0, sizeof *s);
             s->n = u;
             if (keyhex(tok[2], "PC", &s->pc) != 0 || keyhex(tok[3], "IR", &s->ir) != 0 || ntok > 5 ||
                 (ntok == 5 && keyhex(tok[4], "EXT", &s->ext) != 0)) {
@@ -348,7 +342,7 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
             t->nsteps++;
             pending = &s->after;
             state = S_STEP_REGS;
-        } else if (strcmp(tok[0], "MEM") == 0) {
+        } else if (t13_strcmp(tok[0], "MEM") == 0) {
             vw_step *s;
             uint16_t before, after;
             if (t->nsteps == 0) {
@@ -356,7 +350,7 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
                 goto fail;
             }
             s = &t->step[t->nsteps - 1];
-            if (ntok != 5 || strlen(tok[1]) != 5 || tok[1][4] != ':' || strcmp(tok[3], "->") != 0) {
+            if (ntok != 5 || t13_strlen(tok[1]) != 5 || tok[1][4] != ':' || t13_strcmp(tok[3], "->") != 0) {
                 set_err(err, errcap, "expected 'MEM hhhh: hhhh -> hhhh'");
                 goto fail;
             }
@@ -384,20 +378,20 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
             s->nwrites++;
             mem[v] = (uint8_t)(after & 0xFFu);
             mem[v + 1] = (uint8_t)(after >> 8);
-        } else if (strcmp(tok[0], "END") == 0) {
+        } else if (t13_strcmp(tok[0], "END") == 0) {
             int ok = ntok >= 4 && keyhex(tok[2], "PC", &t->end_pc) == 0 &&
-                     strncmp(tok[3], "STEPS=", 6) == 0 && dec(tok[3] + 6, &u) == 0;
-            if (ok && strcmp(tok[1], "HALT") == 0 && ntok == 4)
+                     t13_strncmp(tok[3], "STEPS=", 6) == 0 && dec(tok[3] + 6, &u) == 0;
+            if (ok && t13_strcmp(tok[1], "HALT") == 0 && ntok == 4)
                 t->end = VW_END_HALT;
-            else if (ok && strcmp(tok[1], "LIMIT") == 0 && ntok == 4)
+            else if (ok && t13_strcmp(tok[1], "LIMIT") == 0 && ntok == 4)
                 t->end = VW_END_LIMIT;
-            else if (ok && strcmp(tok[1], "ERROR") == 0 && ntok > 4) {
+            else if (ok && t13_strcmp(tok[1], "ERROR") == 0 && ntok > 4) {
                 int i;
                 t->end = VW_END_ERROR;
                 for (i = 4; i < ntok; i++) {
                     if (i > 4)
-                        strncat(t->end_msg, " ", sizeof t->end_msg - strlen(t->end_msg) - 1);
-                    strncat(t->end_msg, tok[i], sizeof t->end_msg - strlen(t->end_msg) - 1);
+                        t13_strlcat(t->end_msg, " ", sizeof t->end_msg);
+                    t13_strlcat(t->end_msg, tok[i], sizeof t->end_msg);
                 }
             } else {
                 set_err(err, errcap, "expected 'END HALT|LIMIT|ERROR PC=hhhh STEPS=n'");
@@ -408,7 +402,7 @@ int vw_read(vw_trace *t, const char *text, size_t len, char *err, size_t errcap)
                 goto fail;
             }
             state = S_DONE;
-        } else if (strcmp(tok[0], "REGS") == 0 || strcmp(tok[0], "FLAGS") == 0) {
+        } else if (t13_strcmp(tok[0], "REGS") == 0 || t13_strcmp(tok[0], "FLAGS") == 0) {
             set_err(err, errcap, "%s line out of place", tok[0]);
             goto fail;
         } else {
