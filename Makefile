@@ -3,6 +3,12 @@
 #   make           build the three tools: t13as, t13sim, t13view
 #   make test      unit tests, golden-file tests, every program end to end,
 #                  and the library-call check (tests/libcheck.sh)
+#   make power     Program A (8^2, written in T13 assembly): the memory
+#                  block in hex, binary and ASCII after every instruction
+#   make fact      Program B (8!, programs/fact.c translated to fact.s):
+#                  the same view
+#   make recfact   Part 2 (recursive factorial): the executable in binary,
+#                  then the four segments at every call, return and the end
 #   make run       assemble, simulate and print every programs/*.s
 #                  (build/programs/*.img .lst .trc, build/views/*.txt)
 #   make check     test + run: the one command for the grader
@@ -41,9 +47,9 @@ TOOLS := $(BUILD)/t13as $(BUILD)/t13sim $(BUILD)/t13view
 
 PROGRAMS    := $(wildcard programs/*.s)
 PROGRAM_IMG := $(PROGRAMS:programs/%.s=$(BUILD)/programs/%.img)
-VIEWS       := summary waterfall grid loaded segments
+VIEWS       := summary waterfall blocks loaded segments grid
 
-.PHONY: all test check run views programs report clean t13as t13sim t13view
+.PHONY: all test check run views programs report clean t13as t13sim t13view power fact recfact
 
 all: $(TOOLS)
 
@@ -127,9 +133,24 @@ run: $(TOOLS) $(PROGRAM_IMG)
 	        $(BUILD)/t13view $(BUILD)/programs/$$n.trc --$$v -o $(BUILD)/views/$$n.$$v.txt || exit 1; \
 	    done; \
 	done
-	@echo "views: $(BUILD)/views/<program>.<view>.txt"
+	@echo "views: $(BUILD)/views/<program>.<view>.txt; or run: make power | make fact | make recfact"
 
 views: run
+
+# Run one program and print its memory to the terminal.
+power fact: %: $(TOOLS) $(BUILD)/programs/%.img
+	@$(BUILD)/t13sim $(BUILD)/programs/$@.img -o $(BUILD)/programs/$@.trc
+	@$(BUILD)/t13view $(BUILD)/programs/$@.trc --blocks
+	@echo
+	@$(BUILD)/t13view $(BUILD)/programs/$@.trc --summary
+
+recfact: $(TOOLS) $(BUILD)/programs/recfact.img
+	@$(BUILD)/t13sim $(BUILD)/programs/recfact.img -o $(BUILD)/programs/recfact.trc
+	@$(BUILD)/t13view $(BUILD)/programs/recfact.trc --loaded
+	@echo
+	@$(BUILD)/t13view $(BUILD)/programs/recfact.trc --segments
+	@echo
+	@$(BUILD)/t13view $(BUILD)/programs/recfact.trc --summary
 
 # ---- report -----------------------------------------------------------------
 

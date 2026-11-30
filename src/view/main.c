@@ -7,8 +7,9 @@
  *   --summary      end state and the words that changed (default)
  *   --waterfall    one row per executed instruction
  *   --grid         the memory block after loading and at the end
- *   --blocks       the memory block after every instruction
- *   --loaded       the executable as loaded, decoded
+ *   --blocks       the memory block after loading and after every
+ *                  instruction: hex, binary and ASCII, one word per row
+ *   --loaded       the executable as loaded: binary, hex and decoded
  *   --segments     Text / Data / Heap / Stack at load, each CALL, RET, HALT
  *   --peek EXPR    print NAME=value for EXPR = NAME (M[NAME]) or *NAME
  *
