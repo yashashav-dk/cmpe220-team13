@@ -22,6 +22,7 @@
 #include <stdio.h>
 
 #include "isa.h"
+#include "util.h"
 
 /* Memory map (docs/isa.md section 6). */
 enum {

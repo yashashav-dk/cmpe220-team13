@@ -12,7 +12,6 @@
  */
 #include "sim.h"
 
-#include <string.h>
 
 static const char *const REG_NAMES[REG_COUNT] = {
     "R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7",
@@ -72,7 +71,7 @@ void sim_run(sim_cpu *cpu, FILE *out, unsigned max_steps, sim_result *res)
     sim_step_info info;
     sim_status st = SIM_RUNNING;
 
-    memset(res, 0, sizeof *res);
+    t13_memset(res, 0, sizeof *res);
     if (out != NULL)
         write_header(out, cpu);
 
@@ -90,7 +89,7 @@ void sim_run(sim_cpu *cpu, FILE *out, unsigned max_steps, sim_result *res)
     if (st == SIM_FAULT) {
         res->end = SIM_END_ERROR;
         res->pc = info.pc; /* the failed instruction */
-        memcpy(res->msg, info.msg, sizeof res->msg);
+        t13_memcpy(res->msg, info.msg, sizeof res->msg);
     } else if (st == SIM_HALTED) {
         res->end = SIM_END_HALT;
         res->pc = cpu->pc; /* the address after HALT */
