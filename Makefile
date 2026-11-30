@@ -1,7 +1,8 @@
 # Team 13 toolchain build. Portable across macOS clang and Linux gcc.
 #
-#   make           build the three tools and the unit-test binaries
-#   make test      unit tests, golden-file tests, every program end to end
+#   make           build the three tools: t13as, t13sim, t13view
+#   make test      unit tests, golden-file tests, every program end to end,
+#                  and the library-call check (tests/libcheck.sh)
 #   make run       assemble, simulate and print every programs/*.s
 #                  (build/programs/*.img .lst .trc, build/views/*.txt)
 #   make check     test + run: the one command for the grader
@@ -44,7 +45,7 @@ VIEWS       := summary waterfall grid loaded segments
 
 .PHONY: all test check run views programs report clean t13as t13sim t13view
 
-all: $(TOOLS) $(TESTS)
+all: $(TOOLS)
 
 t13as: $(BUILD)/t13as
 t13sim: $(BUILD)/t13sim
@@ -68,7 +69,10 @@ $(BUILD)/t13view: src/view/main.c $(VIEW_OBJ) $(COMMON_OBJ) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) src/view/main.c $(VIEW_OBJ) $(COMMON_OBJ) -o $@
 
-# ---- unit tests -------------------------------------------------------------
+# ---- unit tests (not in the submission zip, which has no tests/) -------------
+
+ifneq ($(wildcard tests/test_isa.c),)
+
 
 $(BUILD)/test_isa: tests/test_isa.c $(COMMON_OBJ) $(HEADERS)
 	@mkdir -p $(dir $@)
@@ -94,8 +98,11 @@ test: $(TESTS) $(TOOLS)
 	@for t in $(TESTS); do echo "== $$t"; $$t || exit 1; done
 	@echo "== tests/golden.sh"; sh tests/golden.sh $(BUILD)
 	@echo "== tests/programs.sh"; CC="$(CC)" sh tests/programs.sh $(BUILD)
+	@echo "== tests/libcheck.sh"; sh tests/libcheck.sh .
 
 check: test run
+
+endif
 
 # ---- programs ---------------------------------------------------------------
 
@@ -122,8 +129,10 @@ views: run
 
 # ---- report -----------------------------------------------------------------
 
+ifneq ($(wildcard report/build.py),)
 report: run
 	$(PYTHON) report/build.py --build $(BUILD)
+endif
 
 clean:
 	rm -rf $(BUILD)
