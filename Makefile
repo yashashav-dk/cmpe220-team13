@@ -109,6 +109,7 @@ test: $(TESTS) $(TOOLS)
 	@for t in $(TESTS); do echo "== $$t"; $$t || exit 1; done
 	@echo "== tests/golden.sh"; sh tests/golden.sh $(BUILD)
 	@echo "== tests/programs.sh"; CC="$(CC)" sh tests/programs.sh $(BUILD)
+	@echo "== tests/libcheck_test.sh"; sh tests/libcheck_test.sh $(BUILD)
 	@echo "== tests/libcheck.sh"; sh tests/libcheck.sh .
 
 check: test run
