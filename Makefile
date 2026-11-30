@@ -20,7 +20,10 @@
 # BUILD variable: CI and the README use them.
 
 CC      ?= cc
-CFLAGS  ?= -std=c99 -Wall -Wextra -Wpedantic -Werror -O2
+# Warnings are errors in the repository (tests/ present, CI); in the code
+# zip they are only printed, so a newer compiler cannot stop the build.
+WERROR  := $(if $(wildcard tests/test_isa.c),-Werror)
+CFLAGS  ?= -std=c99 -Wall -Wextra -Wpedantic $(WERROR) -O2
 CPPFLAGS += -Iinclude -Isrc/asm -Isrc/sim -Isrc/view
 BUILD   ?= build
 PYTHON  ?= python3
