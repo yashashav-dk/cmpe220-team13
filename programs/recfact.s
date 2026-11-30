@@ -2,8 +2,8 @@
 ; programs/recfact.c, translated by hand. Each C line is kept as a comment
 ; above the instructions that implement it.
 ;
-; Segments: Text = code; Data = n, result, heap_top; Heap = the block that
-; malloc hands out (a bump allocator: heap_top starts at 0x0180);
+; Segments: Text = code; Data = n, result, heap_top; Heap = the word main
+; takes with a bump allocator (heap_top starts at 0x0180);
 ; Stack = one 4-word frame per active call (docs/abi.md):
 ;
 ;   FP+6 RETV   return value, written by the callee
@@ -24,11 +24,12 @@
 
         .text
 ; int main(void) {
-;     result = malloc(sizeof *result);
-main:   MOV R1, [heap_top]      ; malloc(2), bump allocator:
-        MOV [result], R1        ;   the block starts at heap_top
-        ADD R1, #2
-        MOV [heap_top], R1      ;   heap_top += 2
+;     result = heap_top;
+main:   MOV R1, [heap_top]
+        MOV [result], R1        ; the block starts at heap_top
+;     heap_top = heap_top + 1;
+        ADD R1, #2              ; one 16-bit word = 2 bytes
+        MOV [heap_top], R1
 ;     *result = fact(n);
         SUB SP, #2              ; reserve the return-value slot
         MOV R1, [n]
@@ -70,5 +71,5 @@ return: MOV [FP+RETV], R0       ; result into the caller's slot
 
         .data
 n:        .word 5
-result:   .word 0               ; the pointer malloc returned
+result:   .word 0               ; points at the Heap word
 heap_top: .word 0x0180          ; first free Heap byte

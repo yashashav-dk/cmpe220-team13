@@ -358,7 +358,7 @@ def cpu_svg():
 <text x="115" y="114" text-anchor="middle" class="ts">frames, grows down from SP=0400</text>
 <text x="115" y="250" text-anchor="middle" class="tb">Heap</text>
 <text x="115" y="267" text-anchor="middle" class="ts mono">0180–027F</text>
-<text x="115" y="284" text-anchor="middle" class="ts">malloc blocks, grows up</text>
+<text x="115" y="284" text-anchor="middle" class="ts">heap words, grow up</text>
 <text x="115" y="350" text-anchor="middle" class="tb">Data</text>
 <text x="115" y="367" text-anchor="middle" class="ts mono">0100–017F · globals</text>
 <text x="115" y="425" text-anchor="middle" class="tb">Text</text>
@@ -515,7 +515,7 @@ def layout_svg(syms, fps, min_sp, text_end, funcs):
     for n, a in sorted(syms.items(), key=lambda kv: kv[1]):
         if 0x0100 <= a < 0x0180:
             notes.append((a, f"{n} @ {a:04X}", "#1e7a34"))
-    notes.append((0x0180, "malloc block @ 0180 (bump pointer heap_top)", "#8a6d00"))
+    notes.append((0x0180, "heap word @ 0180 (bump pointer heap_top)", "#8a6d00"))
     if fps:
         notes.append((max(fps), f"first frame @ {max(fps):04X} (8 bytes)", "#c5221f"))
         notes.append((min(fps), f"deepest frame @ {min(fps):04X}; {len(fps)} frames", "#c5221f"))
