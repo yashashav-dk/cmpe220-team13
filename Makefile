@@ -11,8 +11,9 @@
 #                  then the four segments at every call, return and the end
 #   make run       assemble, simulate and print every programs/*.s
 #                  (build/programs/*.img .lst .trc, build/views/*.txt)
-#   make check     test + run: the one command for the grader
-#   make report    the two report PDFs (needs Python 3 with WeasyPrint)
+#   make check     test + run (needs tests/, which the code zip leaves out)
+#   make report    the two report PDFs (needs Python 3 and Chrome)
+#   make dist      the code zip for Canvas: build/dist/Team13_code.zip
 #   make clean     remove build/
 #
 # Keep the target names (all, test, t13as, t13sim, t13view, clean) and the
@@ -49,7 +50,7 @@ PROGRAMS    := $(wildcard programs/*.s)
 PROGRAM_IMG := $(PROGRAMS:programs/%.s=$(BUILD)/programs/%.img)
 VIEWS       := summary waterfall blocks loaded segments grid
 
-.PHONY: all test check run views programs report clean t13as t13sim t13view power fact recfact
+.PHONY: all test check run views programs report dist clean t13as t13sim t13view power fact recfact
 
 all: $(TOOLS)
 
@@ -157,6 +158,19 @@ recfact: $(TOOLS) $(BUILD)/programs/recfact.img
 ifneq ($(wildcard report/build.py),)
 report: run
 	$(PYTHON) report/build.py --build $(BUILD)
+endif
+
+# The code zip for Canvas: C sources, programs, Makefile, ReadMe and the
+# views from make run; no tests, docs, report generator or CI files.
+ifneq ($(wildcard dist/ReadMe.txt),)
+dist: run
+	rm -rf build/dist
+	mkdir -p build/dist/Team13_code/output
+	cp dist/ReadMe.txt Makefile build/dist/Team13_code/
+	cp -R include src programs build/dist/Team13_code/
+	cp $(BUILD)/views/*.txt build/dist/Team13_code/output/
+	cd build/dist && zip -qrX Team13_code.zip Team13_code
+	@echo "zip: build/dist/Team13_code.zip ($$(unzip -l build/dist/Team13_code.zip | tail -1 | awk '{print $$2}') files)"
 endif
 
 clean:
