@@ -128,6 +128,26 @@ table.enc tr.g0 td { background: #fafbfc; }
 .block { break-inside: avoid; }
 .bhead { font-size: 7.4pt; margin: 2pt 0 1pt; }
 .block table.t13 { font-size: 6.4pt; }
+/* hex / binary / ASCII memory tables (t13view --blocks) */
+.blocks { gap: 4pt 6pt; }
+.block table.mem { font-size: 5.4pt; line-height: 1.05; }
+.block table.mem th, .block table.mem td { padding: 0.2pt 1.6pt; }
+/* the PDF colours the address by segment instead of a SEG column */
+.block table.mem th:first-child, .block table.mem td:first-child { display: none; }
+table.mem tr.TEXT td:nth-child(2) { background: var(--text); }
+table.mem tr.DATA td:nth-child(2) { background: var(--data); }
+table.mem tr.HEAP td:nth-child(2) { background: var(--heap); }
+table.mem tr.STACK td:nth-child(2) { background: var(--stack); }
+.block .bhead { font-size: 6.4pt; margin: 1pt 0 0.5pt; }
+table.t13 td.bin { letter-spacing: -0.02em; }
+table.t13 td.asc { white-space: pre; }
+table.t13 td.bin.chg, table.t13 td.asc.chg { background: var(--chg); font-weight: bold; }
+table.loaded td.bin { text-align: left; }
+
+/* contributions page: a page of its own */
+section.contrib { break-after: page; }
+section.contrib .member { margin-bottom: 10pt; }
+section.contrib p { margin: 2pt 0 0; font-size: 10pt; line-height: 1.45; }
 
 /* four-segment snapshots */
 figure.snap { border: 0.6pt solid var(--line); border-radius: 3pt; padding: 5pt 6pt 4pt; }

@@ -577,38 +577,40 @@ def title_page(part, title, today):
 <div class="name">{esc(title)}</div>
 <div class="sub">Project Part {part} · Team 13 · the T13 16-bit CPU</div>
 <table>{names}</table>
-<div class="meta">Code: <code>{REPO}</code><br>Built {today:%b %d, %Y} from the code by <code>make report</code></div>
+<div class="meta">Code: <code>Team13_code.zip</code> (uploaded with this PDF) · <code>{REPO}</code><br>Built {today:%b %d, %Y} from the code by <code>make report</code></div>
 </div>"""
 
 
 def run_table(part):
+    get = ("1. Get the code", "unzip Team13_code.zip<br>cd Team13_code",
+           f"needs a C99 compiler and make (macOS clang or Linux gcc); same code at <code>{REPO}</code>")
+    build = ("2. Build", "make", "<code>build/t13as</code>, <code>build/t13sim</code>, <code>build/t13view</code>; no warnings")
     if part == 1:
         rows = [
-            ("1. Get the code", f"git clone {REPO}.git<br>cd cmpe220-team13", "needs a C99 compiler and make (macOS clang or Linux gcc)"),
-            ("2. Build, test, run every program", "make check", "last test line: <code>programs: all passed</code>; views in <code>build/views/</code>"),
-            ("3. Program A (8²) by hand", "build/t13as programs/power.s -o power.img -l power.lst<br>build/t13sim power.img -o power.trc<br>build/t13view power.trc --waterfall",
-             "<code>power.img: HALT after 17 steps</code>; 18-row waterfall (§3)"),
-            ("4. Program B (8!)", "build/t13as programs/fact.s -o fact.img<br>build/t13sim fact.img<br>build/t13view fact.trc --peek result",
-             "<code>result=40320</code> (= <code>9D80</code>)"),
-            ("5. Same C, native", "cc programs/fact.c -o fact && ./fact", "<code>result=40320</code>"),
+            get, build,
+            ("3. Program A (8², T13 assembly)", "make power",
+             "memory block in hex, binary and ASCII after every instruction (Appendix A); ends <code>result 0000 -&gt; 0040 (64)</code>"),
+            ("4. Program B (8!, C → T13 assembly)", "make fact",
+             "the same view (Appendix B); ends <code>result 0000 -&gt; 9D80 (40320)</code>"),
+            ("5. Every view, to files", "make run", "<code>build/views/&lt;program&gt;.&lt;view&gt;.txt</code>; pre-built copies in <code>output/</code>"),
+            ("6. Same C, native", "cc programs/fact.c -o fact &amp;&amp; ./fact", "<code>result=40320</code>"),
         ]
     else:
         rows = [
-            ("1. Get the code", f"git clone {REPO}.git<br>cd cmpe220-team13", "needs a C99 compiler and make (macOS clang or Linux gcc)"),
-            ("2. Build, test, run every program", "make check", "last test line: <code>programs: all passed</code>"),
-            ("3. Assemble and run", "build/t13as programs/recfact.s -o recfact.img<br>build/t13sim recfact.img",
-             "<code>recfact.img: HALT after 112 steps</code>"),
-            ("4. Loaded executable, decoded", "build/t13view recfact.trc --loaded", "§3"),
-            ("5. Four segments per call", "build/t13view recfact.trc --segments", "12 snapshots (§4)"),
-            ("6. Result", "build/t13view recfact.trc --peek '*result'<br>cc programs/recfact.c -o rf && ./rf", "both print <code>*result=120</code>"),
+            get, build,
+            ("3. Part 2 (recursive factorial)", "make recfact",
+             "executable in binary (§3), then the four segments at every call, every return and the end (§4); heap word <code>0180</code> = <code>0078</code> (120)"),
+            ("4. Every view, to files", "make run", "<code>build/views/recfact.*.txt</code>; pre-built copies in <code>output/</code>"),
+            ("5. Same C, native", "cc programs/recfact.c -o rf &amp;&amp; ./rf", "<code>*result=120</code>"),
         ]
     body = "".join(f"<tr><td>{s}</td><td><code>{c}</code></td><td>{e}</td></tr>" for s, c, e in rows)
-    return ("<figure class='tbl keep'><table class='facts'><thead><tr><th>Step</th><th>Command (repo root)</th><th>Expected</th>"
-            f"</tr></thead><tbody>{body}</tbody></table><figcaption>how to download and run the code.</figcaption></figure>")
+    return ("<figure class='tbl keep'><table class='facts'><thead><tr><th>Step</th><th>Command</th><th>Expected</th>"
+            f"</tr></thead><tbody>{body}</tbody></table><figcaption>how to build and run the code (ReadMe.txt in the zip says the same).</figcaption></figure>")
 
 
 def tests_table(build):
     suites = [
+        (build / "test_util", "our own string, character and number helpers (no C library calls) against the C library"),
         (build / "test_isa", "codec: encode / decode / disassemble every instruction"),
         (build / "test_asm", "assembler parser, symbols, instruction selection, disasm → asm round trip"),
         (build / "test_assemble", "two-pass assembler, directives, errors, image and listing writers"),
@@ -624,37 +626,46 @@ def tests_table(build):
     out = run(["sh", "tests/programs.sh", build], env={**os.environ, "CC": os.environ.get("CC", "cc")}).strip().splitlines()
     rows.append(("<code>tests/programs.sh</code>", "every program end to end; each .c compiled natively prints what t13sim leaves in memory",
                  "<br>".join(esc(l) for l in out)))
+    last = run(["sh", "tests/libcheck.sh", "."]).strip().splitlines()[-1]
+    rows.append(("<code>tests/libcheck.sh</code>", "src/ calls no C library function except printing and file input", last))
     body = "".join(f"<tr><td>{a}</td><td>{b}</td><td><code>{c}</code></td></tr>" for a, b, c in rows)
     return ("<figure class='tbl keep'><table class='facts'><thead><tr><th>Suite</th><th>Checks</th><th>Result (this build)</th></tr></thead>"
             f"<tbody>{body}</tbody></table><figcaption>test results, captured while building this PDF (<code>make test</code>).</figcaption></figure>")
 
 
-def contrib_table():
-    """Same three areas for every member, as split in the team plan. A teammate's
-    area ends in the tbc() marker until that teammate confirms it."""
-    rows = [
+def contrib_page(part):
+    """The contributions page: 2-3 sentences per member, restating the team
+    plan's split (same three areas for everyone: code and documents, Part 1
+    report, Part 2 report). A teammate's text ends in the tbc() marker
+    until that teammate confirms it."""
+    members = [
         ("Manoj Konda",
-         "Trace format <code>docs/trace.md</code> and the hand-written golden traces <code>halt.trc</code> and <code>power.trc</code> "
-         "(the simulator's acceptance tests); CI on Linux gcc/clang and macOS clang (PR #3). Repository layout and <code>Makefile</code>, "
-         f"viewer <code>t13view</code>, the recursive Part 2 program <code>recfact</code>. {tbc(MANOJ)}",
-         f"§3 and §4 memory tables and their legend, the appendix; title page and page-number template. {tbc(MANOJ)}",
-         f"§2 <code>recfact</code> C next to assembly; §4 four-segment view with stack frames, one snapshot per call and return. {tbc(MANOJ)}"),
+         "Manoj wrote the trace format <code>docs/trace.md</code> with the hand-written golden traces <code>halt.trc</code> and "
+         "<code>power.trc</code> (the simulator's acceptance tests), and set up CI on Linux gcc/clang and macOS clang (PR #3). "
+         "He also did the repository layout and <code>Makefile</code>, the viewer <code>t13view</code> and the recursive Part 2 program "
+         "<code>recfact</code>.",
+         "In this report he did the §3 and §4 memory tables with their legend, the appendix, and the title page and page-number template.",
+         "In this report he did §2 (<code>recfact</code> C next to assembly) and the §4 four-segment view with stack frames, one snapshot per call and return.",
+         MANOJ),
         ("Sai Karan Akula",
-         "Reviewed and approved ISA v1.0 (Nov 3). Image format <code>docs/image.md</code>, stack-frame layout <code>docs/abi.md</code>, "
-         f"simulator <code>t13sim</code> (loader and CPU), Program B: 8! from C to T13 assembly. {tbc(SAI)}",
-         f"§1 CPU diagram; §4 Program B; put the Part 1 PDF together. {tbc(SAI)}",
-         f"§1 program-layout and stack-frame diagrams; §2 calling sequence; §4 CALL/RET snapshots and stack checks. {tbc(SAI)}"),
+         "Sai Karan reviewed and approved ISA v1.0 (Nov 3) and wrote the image format <code>docs/image.md</code> and the stack-frame layout "
+         "<code>docs/abi.md</code>. He also did the simulator <code>t13sim</code> (loader and CPU) and Program B, 8! from C to T13 assembly.",
+         "In this report he did the §1 CPU diagram and §4 Program B, and put the Part 1 PDF together.",
+         "In this report he did the §1 program-layout and stack-frame diagrams, the §2 calling sequence, and the §4 CALL/RET snapshots and stack checks.",
+         SAI),
         ("Yashashav Devalapalli Kamalraj",
-         "Repository and MIT license. ISA v1.0 <code>docs/isa.md</code>, opcode table <code>isa_ops.def</code>, codec "
-         "<code>isa.c</code> with 561 checks; assembler <code>t13as</code> with listing and manual <code>docs/asm.md</code>, "
-         "931 checks and golden files; Program A: 8² in T13 assembly.",
-         "§2 instruction encoding table; §3 Program A.",
-         "§3 executable loaded into memory; put the Part 2 PDF together."),
+         "Yashashav set up the repository and its MIT license and wrote ISA v1.0 <code>docs/isa.md</code>, the opcode table "
+         "<code>isa_ops.def</code> and the codec <code>isa.c</code> with 561 checks. He also did the assembler <code>t13as</code> with its "
+         "listing and manual <code>docs/asm.md</code> (931 checks and golden files) and Program A, 8² in T13 assembly.",
+         "In this report he did the §2 instruction encoding table and §3 Program A.",
+         "In this report he did §3, the executable loaded into memory, and put the Part 2 PDF together.",
+         None),
     ]
-    body = "".join(f"<tr><td>{esc(n)}</td><td>{c}</td><td>{p1}</td><td>{p2}</td></tr>" for n, c, p1, p2 in rows)
-    return ("<figure class='tbl keep'><table class='facts'><thead><tr><th style='width:16%'>Member</th><th style='width:40%'>Code and documents</th>"
-            "<th>Part 1 report</th><th>Part 2 report</th></tr></thead>"
-            f"<tbody>{body}</tbody></table><figcaption>contributions of each member.</figcaption></figure>")
+    body = ""
+    for name, code, p1, p2, who in members:
+        mark = f" {tbc(who)}" if who and tbc(who) else ""
+        body += f"<div class='member'><h2>{esc(name)}</h2><p>{code} {p1 if part == 1 else p2}{mark}</p></div>"
+    return f"<section class='contrib'><h1>Team member contributions</h1>{body}</section>"
 
 
 def page(title, body, label):
@@ -703,9 +714,12 @@ def part1(tools, work, today):
              + "</section><section><h2>Program B: memory after every instruction</h2>"
              + tools.html_view("fact", "waterfall", confirm=(MANOJ,))
              + "</section>")
-    b.append("<section><h1>5 · Tests and contributions</h1>" + tests_table(tools.build) + contrib_table() + "</section>")
-    b.append("<section><h1>Appendix · Program A, full memory block after every instruction</h1>"
+    b.append("<section><h1>5 · Tests</h1>" + tests_table(tools.build) + "</section>")
+    b.append(contrib_page(1))
+    b.append("<section><h1>Appendix A · Program A (8²): memory block after every instruction</h1>"
              + tools.html_view("power", "blocks", confirm=(MANOJ,)) + "</section>")
+    b.append("<section><h1>Appendix B · Program B (8!): memory block after every instruction</h1>"
+             + tools.html_view("fact", "blocks", confirm=(MANOJ,)) + "</section>")
     return page("Team 13 · Part 1 · CPU Design", "\n".join(b), "CMPE 220 · Team 13 · Part 1: CPU Design")
 
 
@@ -734,7 +748,8 @@ def part2(tools, work, today):
     b.append("<section><h1>3 · Executable loaded into memory</h1>" + tools.html_view("recfact", "loaded") + "</section>")
     snaps = tools.html_view("recfact", "segments", table=False, confirm=(SAI, MANOJ))
     b.append("<section><h1>4 · The four segments at every call, every return, and the end</h1>" + snaps + "</section>")
-    b.append("<section><h1>5 · Tests and contributions</h1>" + tests_table(tools.build) + contrib_table() + "</section>")
+    b.append("<section><h1>5 · Tests</h1>" + tests_table(tools.build) + "</section>")
+    b.append(contrib_page(2))
     return page("Team 13 · Part 2 · Program Layout & Execution", "\n".join(b), "CMPE 220 · Team 13 · Part 2: Program Layout & Execution")
 
 
