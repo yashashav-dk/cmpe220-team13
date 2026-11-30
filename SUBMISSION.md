@@ -1,0 +1,79 @@
+# Submission check
+
+Both project parts are due **Sat 2026-12-05 11:59 PM PT**, one submission per
+team. The files in `report/` are exactly the files to upload:
+
+| Canvas assignment | Upload |
+|---|---|
+| CPU Design | `report/Team13_Part1_CPU_Design.pdf` + `report/Team13_code.zip` |
+| Program Layout & Execution | `report/Team13_Part2_Program_Layout.pdf` + `report/Team13_code.zip` |
+
+Please check them and say OK, or say what to change, before anyone uploads.
+
+## 0. Get the latest main
+
+`main` was rewritten on Nov 30 (no code changed). If `git pull` refuses:
+
+```sh
+git fetch origin
+git checkout main
+git reset --hard origin/main    # only if you have no unpushed work on main
+```
+
+## 1. Your contributions paragraph
+
+Part 1 page 11 and Part 2 page 10, "Team member contributions". Check that the
+sentences about you are right. Any of us may be asked to explain any part of
+the code.
+
+## 2. The code zip builds and runs from scratch
+
+```sh
+cd /tmp && rm -rf Team13_code && unzip -q <repo>/report/Team13_code.zip
+cd Team13_code
+make            # builds build/t13as, build/t13sim, build/t13view; expect no warnings
+make power      # summary at the end:  0100 result     0000 -> 0040  (64)
+make fact       #                      0100 result     0000 -> 9D80  (40320)
+make recfact    #                      0180 HEAP       0000 -> 0078  (120)
+```
+
+`make power` and `make fact` print the memory block in hex, binary and ASCII
+after loading and after every instruction. `make recfact` prints the
+executable as loaded (binary, hex, decoded) and the four segments at every
+call, every return and the end.
+
+## 3. The repository tests
+
+```sh
+make test       # every suite "0 failed", golden and programs pass, libcheck passes
+```
+
+## 4. The files are the ones on main
+
+```sh
+shasum -a 256 report/Team13_*      # Linux: sha256sum report/Team13_*
+```
+
+```
+18e87028e02c1c736d93c59c277b35d999f06dca3ce21815e71a21ec8aeaa3be  report/Team13_code.zip
+5dd38bd8ac9b8b8f085939824241d96af82298952075813d0d6763a87dcdf0d6  report/Team13_Part1_CPU_Design.pdf
+34a075899ad4a3371e3e3a6f53dff788796b0c12ff2fbd982904be97d9f3c414  report/Team13_Part2_Program_Layout.pdf
+```
+
+`make dist` and `make report` rebuild these files from the code. A rebuilt zip
+has new file dates, so its checksum differs; upload the committed one.
+
+## What the course asks for, and where it is
+
+From the "Project code submission" announcement (Nov 25) and both
+assignments as edited on Nov 28.
+
+| Requirement | Where |
+|---|---|
+| Code in C; no library functions except for printing | Own helpers in `src/common/util.c`; `tests/libcheck.sh` (part of `make test`) fails on any other library call in `src/`, `include/` or `programs/`. The tools also read the program files with `fopen`/`fgetc`/`fread`/`fclose`/`ferror`; whether that counts as allowed I/O is an open question for the instructor. |
+| Memory in binary and ASCII, the whole block after every instruction | `make power`, `make fact`; Part 1 Appendix A (p. 12) and B (p. 14) |
+| One program in assembly, one in C translated to assembly | `programs/power.s` (8^2); `programs/fact.c` and `programs/fact.s` (8!) |
+| Recursive C program; executable in memory, coded in binary; four segments at each call and at the end | `programs/recfact.c` and `.s`; `make recfact`; Part 2 sections 3 and 4 |
+| Zip of the code with a short ReadMe on how to compile and run | `report/Team13_code.zip` (`make dist`): `ReadMe.txt`, `Makefile`, `include/`, `src/`, `programs/`, `output/` |
+| PDF: title page with names, pages numbered ##/##, captions, no long prose | both PDFs |
+| A separate page with each member's contribution, two to three sentences each | Part 1 p. 11, Part 2 p. 10 |
