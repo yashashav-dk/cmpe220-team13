@@ -654,7 +654,7 @@ def tests_table(build):
     rows.append(("<code>tests/programs.sh</code>", "every program end to end; each .c compiled natively prints what t13sim leaves in memory",
                  "<br>".join(esc(l) for l in out)))
     last = run(["sh", "tests/libcheck.sh", "."]).strip().splitlines()[-1]
-    rows.append(("<code>tests/libcheck.sh</code>", "src/, include/ and programs/ call no C library function except printing, and reading the program files the tools pass on", last))
+    rows.append(("<code>tests/libcheck.sh</code>", "src/, include/ and programs/ call no C library function except printing, and the file calls the tools use to read and write the files they pass on", last))
     body = "".join(f"<tr><td>{a}</td><td>{b}</td><td><code>{c}</code></td></tr>" for a, b, c in rows)
     return ("<figure class='tbl keep'><table class='facts'><thead><tr><th>Suite</th><th>Checks</th><th>Result (this build)</th></tr></thead>"
             f"<tbody>{body}</tbody></table><figcaption>test results from the full repository (the code zip leaves the tests out), captured while building this PDF.</figcaption></figure>")
@@ -773,7 +773,7 @@ def part1(tools, work, today):
     n = len(TBL_RE.findall("\n".join(b)))
     for letter, tbl, prog, title in (("A", n + 1, "power", "Program A (8²)"), ("B", n + 2, "fact", "Program B (8!)")):
         b.append(f"<style>section.app{letter} {{ page: app{letter}; }} @page app{letter} {{ @top-left {{ content: "
-                 f"\"Appendix {letter} · Table {tbl} · {title}: memory block after every instruction\"; "
+                 f"\"Table {tbl} (Appendix {letter}): {title}, memory block after every instruction\"; "
                  "font: 7.5pt 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #777; } }</style>"
                  f"<section class='app{letter}'><h1>Appendix {letter} · {title}: memory block after every instruction</h1>"
                  + seg_colours(tools.html_view(prog, "blocks", confirm=(MANOJ,))) + "</section>")
@@ -807,8 +807,8 @@ def part2(tools, work, today):
     snaps = tools.html_view("recfact", "segments", table=False, confirm=(SAI, MANOJ))
     b.append("<section><h1>4 · The four segments at every call, every return, and the end</h1>"
              "<p class='legend'>shaded = changed since the previous snapshot · red box = the word SP points to · "
-             "step N = after N instructions · Stack: one 4-word frame per call (OLDFP, RA = return address, "
-             "ARG = n, RETV = return value)</p>" + snaps + "</section>")
+             "step N = after N instructions · Stack: one 4-word frame per call (OLDFP = caller's FP, "
+             "RA = return address, ARG = k, RETV = return value)</p>" + snaps + "</section>")
     b.append("<section><h1>5 · Tests (repository only, not in the zip)</h1>" + tests_table(tools.build) + "</section>")
     b.append(contrib_page(2))
     b.append(ai_page())

@@ -19,7 +19,7 @@ RUN
   make run            All three programs, every view, into build/views/<program>.<view>.txt
   make clean          Remove build/
   Some lines are up to 136 characters wide: widen the terminal, or page the
-  output with  make fact | less -S  (arrow keys scroll, q quits).
+  output with  make recfact | less -S  (arrow keys scroll, q quits).
 
 EXPECTED RESULTS (in the summary at the end of each run)
   make power          0100 result     0000 -> 0040  (64)
@@ -44,11 +44,11 @@ FILES
   output/       the views from make run, already generated
 
 LIBRARY CALLS
-  The C code calls no library function except printing (printf, fprintf,
-  snprintf, fputs, fputc, putchar, fwrite). The three tools also open and read
-  files (fopen, fgetc, fread, ferror, fclose), only to pass the program from
-  one tool to the next: .s -> .img -> .trc. The example programs
-  (programs/*.c) use printf only.
+  The C code calls no library function except printing (fprintf, snprintf,
+  vsnprintf, fputs, fputc). The three tools also use files (fopen, fgetc,
+  fread, ferror, fclose) only to pass the program from one tool to the next:
+  each reads its input file and writes its output file, .s -> .img -> .trc.
+  The example programs (programs/*.c) use printf only.
 
 Full repository (design notes, tests, report generator):
 https://github.com/yashashav-dk/cmpe220-team13 (not needed to build or run).
