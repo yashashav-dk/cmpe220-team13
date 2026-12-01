@@ -15,6 +15,7 @@
 
 #include "asm.h"
 
+/* Name and base address printed on each SEG line, indexed by asm_seg. */
 static const struct {
     const char *name;
     uint16_t base;
@@ -35,6 +36,9 @@ static void format_words(const chunk *c, char *buf, size_t cap)
     }
 }
 
+/* Print the image of an error-free unit: the T13IMG and ENTRY lines, one
+ * SYM line per label (.equ constants are left out), then a SEG line and
+ * one record per chunk for each segment that has chunks. */
 void write_image(const asm_unit *u, FILE *out)
 {
     char words[ASM_MAX_OPDS * 5 + 1];

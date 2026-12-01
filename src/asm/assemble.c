@@ -20,6 +20,7 @@
 
 #include "asm.h"
 
+/* 1 KiB of memory: every absolute address must be below this. */
 #define MEM_SIZE 0x0400u
 
 /* Segment bounds: [base, end). docs/isa.md section 6. */
@@ -35,6 +36,8 @@ static const struct {
 static stmt stmts[ASM_MAX_LINES];
 static int ok[ASM_MAX_LINES];
 
+/* Record one error as "name:line: error: message". Only the first
+ * ASM_MAX_ERRORS messages are stored, but u->nerrors counts them all. */
 static void error(asm_unit *u, int line, const char *fmt, ...)
 {
     if (u->nerrors < ASM_MAX_ERRORS) {
@@ -55,6 +58,9 @@ static void error(asm_unit *u, int line, const char *fmt, ...)
 
 /* ---- split -------------------------------------------------------------- */
 
+/* Copy text into u->src, one line per entry, without the LF or CRLF.
+ * An over-long line is reported, cut, and marked ok[i] = -1 so pass 1 skips
+ * it. Past ASM_MAX_LINES lines: one error, and the rest is dropped. */
 static void split_lines(asm_unit *u, const char *text)
 {
     const char *p = text;
@@ -153,6 +159,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
     uint16_t v;
     int k;
 
+    /* .text / .data: switch segment; each keeps its own counter in loc[]. */
     if (t13_strcmp(d, ".TEXT") == 0 || t13_strcmp(d, ".DATA") == 0) {
         if (s->nopd != 0)
             error(u, s->line, "%s takes no operands", d[1] == 'T' ? ".text" : ".data");
@@ -160,6 +167,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
             *cur = d[1] == 'T' ? SEG_TEXT : SEG_DATA;
         return;
     }
+    /* .equ NAME, v: NAME parses as a symbol operand (OPD_VALUE, is_sym). */
     if (t13_strcmp(d, ".EQU") == 0) {
         if (s->nopd != 2 || s->opd[0].kind != OPD_VALUE || !s->opd[0].is_sym || s->opd[1].kind != OPD_VALUE) {
             error(u, s->line, ".equ needs NAME, value");
@@ -169,6 +177,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
             define(u, s->opd[0].sym, v, s->line, 0);
         return;
     }
+    /* .org v: move this segment's counter forward to v. */
     if (t13_strcmp(d, ".ORG") == 0) {
         if (s->nopd != 1 || s->opd[0].kind != OPD_VALUE) {
             error(u, s->line, ".org needs one address");
@@ -187,6 +196,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
             loc[*cur] = v;
         return;
     }
+    /* .word: only reserve room here; pass 2 resolves and emits the values. */
     if (t13_strcmp(d, ".WORD") == 0) {
         if (s->nopd == 0) {
             error(u, s->line, ".word needs at least one value");
@@ -201,6 +211,7 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
         reserve(u, loc, *cur, 2u * (unsigned)s->nopd, s->line, overflowed);
         return;
     }
+    /* .space n: reserve n bytes; no words are ever emitted for them. */
     if (t13_strcmp(d, ".SPACE") == 0) {
         if (s->nopd != 1 || s->opd[0].kind != OPD_VALUE) {
             error(u, s->line, ".space needs an even size > 0");
@@ -219,8 +230,12 @@ static void directive(asm_unit *u, stmt *s, int i, asm_seg *cur, uint16_t loc[2]
     error(u, s->line, "unknown directive '%s'", d);
 }
 
+/* Pass 1: parse every line, define labels, run directives and advance the
+ * segment counters by each instruction's size. Records errors in u; emits
+ * nothing. Leaves stmts[] and ok[] for pass 2. */
 static void pass1(asm_unit *u)
 {
+    /* Location counters, indexed by asm_seg; each starts at its base. */
     uint16_t loc[2] = {0x0000, 0x0100};
     int overflowed[2] = {0, 0};
     asm_seg cur = SEG_TEXT;
@@ -240,6 +255,7 @@ static void pass1(asm_unit *u)
             error(u, i + 1, "%s", err);
             continue;
         }
+        /* Where this line starts; a label takes that address. */
         s->seg = cur;
         s->addr = loc[cur];
         if (s->label[0] != '\0') {
@@ -252,6 +268,8 @@ static void pass1(asm_unit *u)
         if (s->mnem[0] == '.') {
             directive(u, s, i, &cur, loc, overflowed);
         } else {
+            /* Instruction: select it now (symbols still 0) to check it and
+             * learn its size: 2 or 4 bytes per machine instruction. */
             isa_insn in[2];
             int n = select_insns(s, in, err, sizeof err), k;
             unsigned size = 0;
@@ -270,6 +288,7 @@ static void pass1(asm_unit *u)
 
 /* ---- pass 2 -------------------------------------------------------------- */
 
+/* 1 if a is an even address inside memory; else 0 with an error recorded. */
 static int check_address(asm_unit *u, int line, uint16_t a)
 {
     if (a & 1u) {
@@ -304,6 +323,7 @@ static int resolve(asm_unit *u, stmt *s)
     return good;
 }
 
+/* Append an empty chunk for s at addr; NULL (error recorded) if full. */
 static chunk *new_chunk(asm_unit *u, const stmt *s, uint16_t addr)
 {
     chunk *c;
@@ -320,6 +340,8 @@ static chunk *new_chunk(asm_unit *u, const stmt *s, uint16_t addr)
     return c;
 }
 
+/* A resolved .word line becomes one chunk holding all its values, with the
+ * line's label (or ".word") as the comment. */
 static void emit_word_line(asm_unit *u, const stmt *s)
 {
     chunk *c = new_chunk(u, s, s->addr);
@@ -333,6 +355,9 @@ static void emit_word_line(asm_unit *u, const stmt *s)
     snprintf(c->comment, sizeof c->comment, "%s", s->label[0] ? s->label : ".word");
 }
 
+/* A resolved instruction line becomes one chunk per machine instruction
+ * (two for PUSH and POP), each with its disassembly as the comment.
+ * A bad absolute address is recorded as an error and nothing is emitted. */
 static void emit_instruction(asm_unit *u, const stmt *s)
 {
     isa_insn in[2];
@@ -347,17 +372,21 @@ static void emit_instruction(asm_unit *u, const stmt *s)
     if (bad)
         return;
 
+    /* Select again, now with symbol values in place. */
     n = select_insns(s, in, err, sizeof err);
     if (n < 0) {
         error(u, s->line, "%s", err);
         return;
     }
+    /* Encode each one; the codec returns little-endian bytes, so the
+     * words are rebuilt as low byte | high byte << 8. */
     for (k = 0; k < n; k++) {
         uint8_t bytes[4];
         size_t len = 0;
         isa_status st = isa_encode(&in[k], bytes, sizeof bytes, &len);
         chunk *c;
 
+        /* Cannot happen: select.c only builds legal instructions. */
         if (st != ISA_OK) {
             error(u, s->line, "internal: %s", isa_strerror(st));
             return;
@@ -376,6 +405,9 @@ static void emit_instruction(asm_unit *u, const stmt *s)
     }
 }
 
+/* Pass 2, run only after an error-free pass 1: resolve and emit every
+ * instruction and .word line as chunks (other directives emit nothing),
+ * then set the entry point. */
 static void pass2(asm_unit *u)
 {
     int i, have_entry = 0;
@@ -393,6 +425,7 @@ static void pass2(asm_unit *u)
                 emit_instruction(u, s);
         }
     }
+    /* Entry: the address of the first text chunk; stays 0 if there is none. */
     for (i = 0; i < u->nchunks && !have_entry; i++)
         if (u->chunks[i].seg == SEG_TEXT) {
             u->entry = u->chunks[i].addr;
@@ -402,6 +435,7 @@ static void pass2(asm_unit *u)
 
 /* ---- entry points ---------------------------------------------------------- */
 
+/* Clear u and ok[] for a new source; name is kept for error messages. */
 static void start_unit(const char *name, asm_unit *u)
 {
     t13_memset(u, 0, sizeof *u);
@@ -410,6 +444,8 @@ static void start_unit(const char *name, asm_unit *u)
     symtab_init(&u->syms);
 }
 
+/* See asm.h. text is NUL-terminated. Pass 2 runs only if splitting and
+ * pass 1 recorded no errors. */
 int assemble_text(const char *name, const char *text, asm_unit *u)
 {
     start_unit(name, u);
@@ -425,6 +461,8 @@ int assemble_text(const char *name, const char *text, asm_unit *u)
     return u->nerrors;
 }
 
+/* See asm.h. Reads the whole file into a static buffer, refuses a NUL byte
+ * or a file too large to fit, then calls assemble_text(). */
 int assemble_file(const char *path, asm_unit *u)
 {
     /* Room for ASM_MAX_LINES full lines with CRLF endings. */
@@ -440,6 +478,7 @@ int assemble_file(const char *path, asm_unit *u)
         fclose(f);
         return -1;
     }
+    /* One byte past a full buffer means the file is too large. */
     more = (fgetc(f) != EOF);
     fclose(f);
     text[n] = '\0';

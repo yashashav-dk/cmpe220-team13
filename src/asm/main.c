@@ -13,6 +13,7 @@
 
 static asm_unit unit; /* large; keep it off the stack */
 
+/* Print the usage line to stderr; returns exit status 2 for main to return. */
 static int usage(void)
 {
     fprintf(stderr, "usage: t13as source.s [-o out.img] [-l out.lst]\n");
@@ -48,12 +49,16 @@ static int write_file(const char *path, void (*writer)(const asm_unit *, FILE *)
     return 1;
 }
 
+/* Parse the arguments, assemble, write the outputs; returns the exit status
+ * listed at the top of this file. */
 int main(int argc, char **argv)
 {
     const char *src = NULL, *img = NULL, *lst = NULL;
     char img_default[512];
     int i, n;
 
+    /* One source path; -o and -l each take the next argument. Anything
+     * else starting with '-', or a second source path, is a usage error. */
     for (i = 1; i < argc; i++) {
         if (t13_strcmp(argv[i], "-o") == 0 || t13_strcmp(argv[i], "-l") == 0) {
             if (i + 1 >= argc)
@@ -75,6 +80,8 @@ int main(int argc, char **argv)
         img = img_default;
     }
 
+    /* n is the error count, or -1 if the source cannot be read. On errors,
+     * print the stored messages and write no output file. */
     n = assemble_file(src, &unit);
     if (n < 0) {
         fprintf(stderr, "t13as: cannot read %s\n", src);
@@ -88,6 +95,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    /* No errors: write the image, then the listing if -l was given. */
     if (!write_file(img, write_image))
         return 2;
     if (lst != NULL && !write_file(lst, write_listing))
