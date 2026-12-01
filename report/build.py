@@ -676,6 +676,23 @@ def contrib_page(part):
     return f"<section class='contrib'><h1>Team member contributions</h1>{body}</section>"
 
 
+def ai_page():
+    """The last page of both reports: which AI tools each member used, and
+    for what. The only place the submission declares AI use."""
+    members = [
+        ("Manoj Konda",
+         "Cursor, for the trace format, the CI setup and the ASCII byte-order legend."),
+        ("Sai Karan Akula", "No AI tools."),
+        ("Yashashav Devalapalli Kamalraj",
+         "Claude (Anthropic), through Claude Code, to help write and fix C code and tests, the report generator "
+         "and PDF layout, the code comments and ReadMe, and to check the work against the assignment."),
+    ]
+    body = "".join(f"<div class='member'><h2>{esc(name)}</h2><p>{text}</p></div>" for name, text in members)
+    return ("<section class='ai'><h1>Use of AI tools</h1>" + body
+            + "<p class='ai-note'>We reviewed and tested all of it (<code>make test</code>), and each of us can explain "
+            "any part of the code.</p></section>")
+
+
 def page(title, body, label):
     css = (ROOT / "report" / "report.css").read_text()
     return f"""<!doctype html>
@@ -728,6 +745,7 @@ def part1(tools, work, today):
              + seg_colours(tools.html_view("power", "blocks", confirm=(MANOJ,))) + "</section>")
     b.append("<section><h1>Appendix B · Program B (8!): memory block after every instruction</h1>"
              + seg_colours(tools.html_view("fact", "blocks", confirm=(MANOJ,))) + "</section>")
+    b.append(ai_page())
     return page("Team 13 · Part 1 · CPU Design", "\n".join(b), "CMPE 220 · Team 13 · Part 1: CPU Design")
 
 
@@ -758,6 +776,7 @@ def part2(tools, work, today):
     b.append("<section><h1>4 · The four segments at every call, every return, and the end</h1>" + snaps + "</section>")
     b.append("<section><h1>5 · Tests</h1>" + tests_table(tools.build) + "</section>")
     b.append(contrib_page(2))
+    b.append(ai_page())
     return page("Team 13 · Part 2 · Program Layout & Execution", "\n".join(b), "CMPE 220 · Team 13 · Part 2: Program Layout & Execution")
 
 

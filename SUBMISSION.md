@@ -24,11 +24,16 @@ git reset --hard origin/main    # only if you have no unpushed work on main
 A branch you made from `main` before Nov 30: `git rebase origin/main` on it
 (git drops the old commit, since the same change is already on `main`).
 
-## 1. Your contributions paragraph
+## 1. Your contributions paragraph and your AI-use line
 
 Part 1 page 11 and Part 2 page 10, "Team member contributions". Check that the
 sentences about you are right. Any of us may be asked to explain any part of
 the code.
+
+The last page of both PDFs, "Use of AI tools" (Part 1 page 24, Part 2 page
+11), says which AI tools each of us used and for what. It is the only place
+the submission declares AI use. Check that your line is right; the text is in
+`ai_page()` in `report/build.py`.
 
 ## 2. The code zip builds and runs from scratch
 
@@ -68,8 +73,8 @@ shasum -a 256 report/Team13_*      # Linux: sha256sum report/Team13_*
 
 ```
 31b6c355ac1d2c8b3c99a81c5d1a0fa9971f63e45b773195949051b847bf44e6  report/Team13_code.zip
-5dd38bd8ac9b8b8f085939824241d96af82298952075813d0d6763a87dcdf0d6  report/Team13_Part1_CPU_Design.pdf
-34a075899ad4a3371e3e3a6f53dff788796b0c12ff2fbd982904be97d9f3c414  report/Team13_Part2_Program_Layout.pdf
+1d1537ace16ca38aaab50a98034a4af2e3f2b9e49a58b895cbd63f454e2c4287  report/Team13_Part1_CPU_Design.pdf
+418e5bec35e07575e147560ff15497e647fec5876e1d47c1cc1984faf71c1b4d  report/Team13_Part2_Program_Layout.pdf
 ```
 
 `make dist` and `make report` rebuild these files from the code into `build/`
