@@ -1,14 +1,15 @@
 /*
  * sim.h -- t13sim: the T13 CPU simulator.
  *
- * The simulator is split the way the CPU diagram in the report is drawn:
+ * The simulator is split the way the CPU diagram (Part 1 PDF, Figure 1) is
+ * drawn:
  *
- *   load.c   loader: reads a memory image (docs/image.md) into RAM and
+ *   load.c   loader: reads a memory image (.img) into RAM and
  *            resets the registers.
  *   cpu.c    the CPU: fetch -> decode -> execute -> store, one instruction
  *            per sim_step() call. Control unit, ALU and register file live
- *            here (docs/isa.md sections 2-6).
- *   trace.c  trace writer: everything t13view needs (docs/trace.md).
+ *            here.
+ *   trace.c  trace writer: everything t13view needs (.trc).
  *   main.c   the command line.
  *
  * Nothing in here knows about the assembler; the only code shared with
@@ -25,7 +26,7 @@
 #include "isa.h"
 #include "util.h"
 
-/* Memory map (docs/isa.md section 6). */
+/* Memory map. */
 enum {
     SIM_MEM_SIZE = 0x0400,    /* 1 KiB of byte-addressed RAM            */
     SIM_TEXT_BASE = 0x0000,   /* Text  0000-00FF: code, never written   */

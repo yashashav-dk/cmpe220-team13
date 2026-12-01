@@ -5,7 +5,7 @@
  *
  * Only syntax is checked here: numbers, registers, brackets, names. Whether
  * an instruction accepts those operands is select.c's job, and symbols are
- * resolved by assemble.c. The grammar is in docs/asm.md section 3.
+ * resolved by assemble.c. Operand forms: opd_kind in asm.h.
  */
 #include <stdarg.h>
 #include <stdio.h>

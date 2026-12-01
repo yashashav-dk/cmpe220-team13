@@ -11,9 +11,10 @@
  *          is stored there
  *   Stack  one 4-word frame per active call of fact
  *
- * Native check (tests/programs.sh): compiled with the host C compiler,
- * its output must equal what t13sim leaves in memory. The printf is the
- * only line not translated (the T13 has no I/O).
+ * Native check: the file also compiles with an ordinary C compiler. From
+ * the project root, `cc programs/recfact.c -o rf && ./rf` prints
+ * *result=120, the value t13sim leaves in *result.
+ * The printf is the only line not translated (the T13 has no I/O).
  */
 #include <stdint.h>
 #include <stdio.h>

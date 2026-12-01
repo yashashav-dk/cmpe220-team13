@@ -1,7 +1,7 @@
 /*
  * cpu.c -- the T13 CPU: one instruction per sim_step().
  *
- * The code follows the CPU diagram in the report, block by block:
+ * The code follows the CPU diagram (Part 1 PDF, Figure 1), block by block:
  *
  *   RAM / bus      mem_read(), mem_check_write(): 16-bit little-endian words,
  *                  even addresses below 0400, no writes into Text.
@@ -11,8 +11,7 @@
  *
  * An instruction either completes or faults. Every check runs before
  * anything is committed, so a fault leaves the machine exactly as it was
- * and the trace's last state is the one before the failed instruction
- * (docs/trace.md rule 9). Rules: docs/isa.md sections 4-6.
+ * and the trace's last state is the one before the failed instruction.
  */
 #include "sim.h"
 
@@ -87,7 +86,7 @@ typedef struct {
     uint8_t z, n, c;
 } alu_out;
 
-/* Compute a <fn> s and its flags (docs/isa.md section 4, rule 4).
+/* Compute a <fn> s and its flags Z N C.
  * The caller has already refused DIV by zero. */
 static alu_out alu(alu_fn fn, uint16_t a, uint16_t s)
 {

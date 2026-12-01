@@ -29,7 +29,7 @@
 #define ASM_MAX_CHUNKS 512 /* 1 KiB / 2 bytes per word                 */
 #define ASM_MAX_ERRORS 32  /* error messages kept (more are counted)   */
 
-/* Segments; bounds are in docs/isa.md section 6. */
+/* Segments: text 0000-00FF, data 0100-017F. */
 typedef enum { SEG_TEXT = 0, SEG_DATA = 1 } asm_seg;
 
 typedef enum {

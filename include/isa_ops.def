@@ -19,7 +19,7 @@
  *   flags   1 if the operation updates FLAGS (Z N C)
  *
  * Codes 0xE and 0xF are not listed: they are reserved and decode as an
- * illegal instruction. See docs/isa.md for what every mode does.
+ * illegal instruction. The next comment lists the operand forms by MODE.
  */
 
 /*

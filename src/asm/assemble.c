@@ -13,7 +13,8 @@
  *
  * Every error is "name:line: error: message"; all of them are collected
  * (the first ASM_MAX_ERRORS are kept) so the user sees them in one run.
- * Directives and segment bounds: docs/asm.md sections 4 and 6.
+ * Directives: .text, .data, .org, .word, .space, .equ.
+ * Segments: text 0000-00FF, data 0100-017F (SEGS below).
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,7 +24,7 @@
 /* 1 KiB of memory: every absolute address must be below this. */
 #define MEM_SIZE 0x0400u
 
-/* Segment bounds: [base, end). docs/isa.md section 6. */
+/* Segment bounds: [base, end). */
 static const struct {
     const char *name;
     uint16_t base, end;

@@ -4,7 +4,7 @@
  *   t13sim image.img [-o out.trc] [-n max_steps]
  *
  * Loads the image, runs it until HALT, an error or max_steps instructions
- * (default 10000), and writes the execution trace (docs/trace.md). `-o -`
+ * (default 10000), and writes the execution trace (.trc). `-o -`
  * writes the trace to stdout. A one-line summary goes to stdout (stderr
  * when the trace itself goes to stdout).
  * The summary of a run that ends in an error always goes to stderr.
@@ -106,7 +106,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    /* Binary mode: the trace is LF text on every OS (docs/trace.md). */
+    /* Binary mode: the trace is LF text on every OS. */
     if (t13_strcmp(out_path, "-") == 0) {
         /* The trace takes stdout, so the summary goes to stderr. */
         out = stdout;

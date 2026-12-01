@@ -4,7 +4,7 @@
 ;
 ; Segments: Text = code; Data = n, result, heap_top; Heap = the word main
 ; takes with a bump allocator (heap_top starts at 0x0180);
-; Stack = one 4-word frame per active call (docs/abi.md):
+; Stack = one 4-word frame per active call:
 ;
 ;   FP+6 RETV   return value, written by the callee
 ;   FP+4 ARG    k, pushed by the caller

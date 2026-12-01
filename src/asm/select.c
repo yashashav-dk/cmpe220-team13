@@ -2,7 +2,7 @@
  * select.c -- pick the machine instruction for a parsed statement.
  *
  * FORMS below lists every (mnemonic, operand kinds) pair the ISA accepts and
- * the (OP, MODE) it maps to: one row per line of docs/isa.md Tables 1-4.
+ * the (OP, MODE) it maps to: one row per instruction form.
  * The operand fields are then filled by one rule for every row:
  *
  *   - registers fill Ra first, then Rb, in operand order
@@ -28,7 +28,7 @@ typedef struct {
     uint8_t mode;
 } form;
 
-/* ADD .. XOR all take the same four source forms (docs/isa.md Table 3). */
+/* ADD .. XOR all take the same four source forms: Rb, #k, [Rb], [Rb+k]. */
 #define ALU_FORMS(name, op)                                  \
     {name, 2, {OPD_REG, OPD_REG}, op, 0},                    \
     {name, 2, {OPD_REG, OPD_IMM}, op, 1},                    \
@@ -130,7 +130,7 @@ static isa_insn insn(uint8_t op, uint8_t mode, uint8_t ra, uint8_t rb, uint16_t 
     return in;
 }
 
-/* NOT, PUSH, POP (docs/isa.md section 7). Count, or -1 with err. */
+/* Expand NOT, PUSH or POP as commented below. Count, or -1 with err. */
 static int select_pseudo(const stmt *s, isa_insn out[2], char *err, size_t errcap)
 {
     uint8_t r;

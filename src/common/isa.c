@@ -4,7 +4,7 @@
  * Encoding, decoding and the validity checks come from the opcode table in
  * include/isa_ops.def; isa_disasm adds per-op text for SYS, MOV, SHIFT,
  * JMP, CALL and RET.
- * See docs/isa.md for the specification and include/isa.h for the API.
+ * See include/isa.h for the API.
  */
 #include "isa.h"
 
