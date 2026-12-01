@@ -1,7 +1,7 @@
 # Submission check
 
 Both project parts are due **Sat 2026-12-05 11:59 PM PT**, one submission per
-team. The files in `report/` are exactly the files to upload:
+team. These three files in `report/` are exactly what we upload:
 
 | Canvas assignment | Upload |
 |---|---|
@@ -12,13 +12,17 @@ Please check them and say OK, or say what to change, before anyone uploads.
 
 ## 0. Get the latest main
 
-`main` was rewritten on Nov 30 (no code changed). If `git pull` refuses:
+`main` was rewritten on Nov 30 (no code changed). Do this instead of
+`git pull`, which could merge the old `main` back in:
 
 ```sh
 git fetch origin
 git checkout main
 git reset --hard origin/main    # only if you have no unpushed work on main
 ```
+
+A branch you made from `main` before Nov 30: `git rebase origin/main` on it
+(git drops the old commit, since the same change is already on `main`).
 
 ## 1. Your contributions paragraph
 
@@ -28,8 +32,11 @@ the code.
 
 ## 2. The code zip builds and runs from scratch
 
+Start in the repository folder:
+
 ```sh
-cd /tmp && rm -rf Team13_code && unzip -q <repo>/report/Team13_code.zip
+R=$PWD          # the repository folder, used again in steps 3 and 4
+cd /tmp && rm -rf Team13_code && unzip -q "$R/report/Team13_code.zip"
 cd Team13_code
 make            # builds build/t13as, build/t13sim, build/t13view; expect no warnings
 make power      # summary at the end:  0100 result     0000 -> 0040  (64)
@@ -45,12 +52,17 @@ call, every return and the end.
 ## 3. The repository tests
 
 ```sh
+cd "$R"
 make test       # every suite "0 failed", golden and programs pass, libcheck passes
 ```
+
+(In the unzipped folder `make test` only says "Nothing to be done": the zip
+has no tests.)
 
 ## 4. The files are the ones on main
 
 ```sh
+cd "$R"
 shasum -a 256 report/Team13_*      # Linux: sha256sum report/Team13_*
 ```
 
@@ -60,8 +72,10 @@ shasum -a 256 report/Team13_*      # Linux: sha256sum report/Team13_*
 34a075899ad4a3371e3e3a6f53dff788796b0c12ff2fbd982904be97d9f3c414  report/Team13_Part2_Program_Layout.pdf
 ```
 
-`make dist` and `make report` rebuild these files from the code. A rebuilt zip
-has new file dates, so its checksum differs; upload the committed one.
+`make dist` and `make report` rebuild these files from the code into `build/`
+(`build/dist/Team13_code.zip`, `build/report/*.pdf`). A rebuilt file has new
+dates inside (and the PDF title page has the build date), so its checksum
+differs; upload the committed files in `report/`.
 
 ## What the course asks for, and where it is
 
