@@ -11,8 +11,9 @@
  *   trace.c  trace writer: everything t13view needs (docs/trace.md).
  *   main.c   the command line.
  *
- * Nothing in here knows about the assembler; the only shared code is the
- * instruction codec in include/isa.h.
+ * Nothing in here knows about the assembler; the only code shared with
+ * the other tools is the instruction codec in include/isa.h and the
+ * helpers in include/util.h.
  */
 #ifndef T13_SIM_H
 #define T13_SIM_H
@@ -56,6 +57,7 @@ typedef struct {
     uint8_t z, n, c;           /* FLAGS                                   */
     uint16_t entry;            /* ENTRY of the image                      */
     sim_sym sym[SIM_MAX_SYMS]; /* SYM lines, in image order               */
+    /* number of entries used in sym[] */
     unsigned nsym;
 } sim_cpu;
 
@@ -64,9 +66,12 @@ typedef struct {
     uint16_t pc;              /* address it was fetched from        */
     uint16_t ir;              /* instruction word                   */
     uint16_t ext;             /* EXT word (valid if has_ext)        */
+    /* 1 if the instruction has an EXT word */
     uint8_t has_ext;
     isa_insn insn;            /* decoded form                       */
     unsigned nwrites;         /* memory words written (0 or 1)      */
+    /* Each word written: address, old value, new value (one MEM line of
+     * the trace). sim_step only ever fills write[0]. */
     struct {
         uint16_t addr, before, after;
     } write[2];
@@ -100,6 +105,7 @@ uint16_t sim_word(const sim_cpu *cpu, uint16_t addr);
 
 /* ---- trace.c --------------------------------------------------------- */
 
+/* How a run ended: HALT executed, max_steps reached, or a fault. */
 typedef enum { SIM_END_HALT, SIM_END_LIMIT, SIM_END_ERROR } sim_end;
 
 /* Summary of a whole run. */

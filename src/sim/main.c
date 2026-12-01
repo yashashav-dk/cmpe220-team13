@@ -7,20 +7,25 @@
  * (default 10000), and writes the execution trace (docs/trace.md). `-o -`
  * writes the trace to stdout. A one-line summary goes to stdout (stderr
  * when the trace itself goes to stdout).
+ * The summary of a run that ends in an error always goes to stderr.
  *
  * Exit 0: the program halted. Exit 1: it stopped with an error or ran out
  * of steps; the trace is still written and says why. Exit 2: usage error,
  * or the image cannot be read or loaded (no trace is written).
+ * Exit 2 also when the trace file cannot be opened or written.
  */
 #include <stdio.h>
 
 #include "sim.h"
 
+/* Largest image file in bytes (1 MiB), and the step limit without -n. */
 enum { IMAGE_MAX = 1 << 20, DEFAULT_STEPS = 10000 };
 
+/* The machine, and the image text with room for a terminating 0. */
 static sim_cpu cpu;
 static char image[IMAGE_MAX + 1];
 
+/* Print the usage line to stderr; returns 2, the exit code for main. */
 static int usage(void)
 {
     fprintf(stderr, "usage: t13sim image.img [-o out.trc] [-n max_steps]\n");
@@ -48,6 +53,7 @@ static long read_image(const char *path)
         fprintf(stderr, "t13sim: cannot open '%s'\n", path);
         return -1;
     }
+    /* Ask for one byte more than IMAGE_MAX so a file too big is noticed. */
     n = fread(image, 1, IMAGE_MAX + 1, f);
     if (ferror(f) || n > IMAGE_MAX) {
         fprintf(stderr, "t13sim: cannot read '%s' (error or larger than %d bytes)\n", path, IMAGE_MAX);
@@ -59,6 +65,8 @@ static long read_image(const char *path)
     return (long)n;
 }
 
+/* Parse the arguments, load the image, run it and print the summary.
+ * The exit codes are listed at the top of this file. */
 int main(int argc, char **argv)
 {
     const char *src = NULL, *out_path = NULL;
@@ -69,6 +77,8 @@ int main(int argc, char **argv)
     long len;
     int i, line;
 
+    /* Exactly one image path; -o and -n in any order. -n takes a step
+     * count from 1 to 10000000. Anything else is a usage error. */
     for (i = 1; i < argc; i++) {
         if (t13_strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
             out_path = argv[++i];
@@ -88,6 +98,7 @@ int main(int argc, char **argv)
         out_path = dflt;
     }
 
+    /* Read and load the image before the trace file is created. */
     if ((len = read_image(src)) < 0)
         return 2;
     if ((line = sim_load(&cpu, image, (size_t)len, err, sizeof err)) != 0) {
@@ -97,6 +108,7 @@ int main(int argc, char **argv)
 
     /* Binary mode: the trace is LF text on every OS (docs/trace.md). */
     if (t13_strcmp(out_path, "-") == 0) {
+        /* The trace takes stdout, so the summary goes to stderr. */
         out = stdout;
         info = stderr;
     } else if ((out = fopen(out_path, "wb")) == NULL) {
@@ -112,6 +124,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "t13sim: error writing '%s'\n", out_path);
         return 2;
     }
+    /* One-line summary; the exit code says how the run ended. */
     switch (res.end) {
     case SIM_END_HALT:
         fprintf(info, "%s: HALT after %u steps, PC=%04X\n", src, res.steps, (unsigned)res.pc);
@@ -125,5 +138,6 @@ int main(int argc, char **argv)
                 res.steps, res.msg);
         return 1;
     }
+    /* Not reached: every sim_end value is handled above. */
     return 1;
 }
