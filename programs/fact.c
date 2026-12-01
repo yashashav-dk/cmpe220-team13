@@ -11,8 +11,9 @@
  * The T13 machine is 16-bit and unsigned, so every value here is a
  * uint16_t: 8! = 40320 = 0x9D80 fits.
  *
- * Native check (tests/programs.sh): this file is compiled with the host
- * C compiler and its output must equal what t13sim leaves in memory.
+ * Native check: the file also compiles with an ordinary C compiler. From
+ * the project root, `cc programs/fact.c -o fact && ./fact` prints
+ * result=40320, the value t13sim leaves in result.
  * The printf is the only line not translated (the T13 has no I/O).
  */
 #include <stdint.h>

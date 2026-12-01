@@ -1,8 +1,6 @@
 # Team 13 toolchain build. Portable across macOS clang and Linux gcc.
 #
 #   make           build the three tools: t13as, t13sim, t13view
-#   make test      unit tests, golden-file tests, every program end to end,
-#                  and the library-call check (tests/libcheck.sh)
 #   make power     Program A (8^2, written in T13 assembly): the memory
 #                  block in hex, binary and ASCII after every instruction
 #   make fact      Program B (8!, programs/fact.c translated to fact.s):
@@ -11,10 +9,10 @@
 #                  then the four segments at every call, return and the end
 #   make run       assemble, simulate and print every programs/*.s
 #                  (build/programs/*.img .lst .trc, build/views/*.txt)
-#   make check     test + run (needs tests/, which the code zip leaves out)
-#   make report    the two report PDFs (needs Python 3 and Chrome)
-#   make dist      the code zip for Canvas: build/dist/Team13_code.zip
 #   make clean     remove build/
+#
+# Repository only (the code zip leaves out tests/ and report/, so in the
+# zip these do nothing): make test, make check, make report, make dist.
 #
 # Keep the target names (all, test, t13as, t13sim, t13view, clean) and the
 # BUILD variable: CI and the README use them.

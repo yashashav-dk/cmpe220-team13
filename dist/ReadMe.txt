@@ -18,11 +18,17 @@ RUN
                       segments (Text, Data, Heap, Stack) at every call, every return and the end.
   make run            All three programs, every view, into build/views/<program>.<view>.txt
   make clean          Remove build/
+  Some lines are up to 136 characters wide: widen the terminal, or page the
+  output with  make recfact | less -S  (arrow keys scroll, q quits).
 
 EXPECTED RESULTS (in the summary at the end of each run)
   make power          0100 result     0000 -> 0040  (64)
   make fact           0100 result     0000 -> 9D80  (40320)
   make recfact        0180 HEAP       0000 -> 0078  (120)    fact(5), stored in a Heap word
+
+SAME C, NATIVE (the C programs give the same result without the simulator)
+  cc programs/fact.c -o fact && ./fact         result=40320
+  cc programs/recfact.c -o rf && ./rf          *result=120
 
 ONE TOOL AT A TIME
   build/t13as programs/power.s -o power.img -l power.lst     assemble: memory image + listing
@@ -37,6 +43,12 @@ FILES
   programs/     power.s, fact.c + fact.s, recfact.c + recfact.s
   output/       the views from make run, already generated
 
-Code comments that cite docs/*.md or tests/ refer to the design notes and
-tests in the full repository: https://github.com/yashashav-dk/cmpe220-team13
-(not needed to build or run).
+LIBRARY CALLS
+  The C code calls no library function except printing (fprintf, snprintf,
+  vsnprintf, fputs, fputc). The three tools also use files (fopen, fgetc,
+  fread, ferror, fclose) only to pass the program from one tool to the next:
+  each reads its input file and writes its output file, .s -> .img -> .trc.
+  The example programs (programs/*.c) use printf only.
+
+Full repository (design notes, tests, report generator):
+https://github.com/yashashav-dk/cmpe220-team13 (not needed to build or run).

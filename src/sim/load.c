@@ -1,5 +1,5 @@
 /*
- * load.c -- the loader: memory image (docs/image.md) -> RAM.
+ * load.c -- the loader: memory image -> RAM.
  *
  * The image is plain text, one record per line:
  *

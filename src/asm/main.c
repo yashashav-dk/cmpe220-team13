@@ -5,7 +5,6 @@
  *
  * Exit 0: assembled and written. Exit 1: errors in the source (all printed
  * to stderr; no output file is written). Exit 2: usage or file problems.
- * See docs/asm.md section 1.
  */
 #include <stdio.h>
 
@@ -31,7 +30,7 @@ static void default_image_name(const char *src, char *out, size_t cap)
         snprintf(out, cap, "%s.img", src);
 }
 
-/* Binary mode: the image and listing are LF text on every OS (docs/image.md);
+/* Binary mode: the image and listing are LF text on every OS;
  * text mode on Windows would turn each "\n" into CR LF. */
 static int write_file(const char *path, void (*writer)(const asm_unit *, FILE *))
 {

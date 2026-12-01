@@ -1,5 +1,5 @@
 /*
- * view.h -- t13view: execution trace (docs/trace.md) -> memory tables.
+ * view.h -- t13view: execution trace (.trc) -> memory tables.
  *
  *   read.c    trace reader: parses and checks a .trc file into a vw_trace
  *   render.c  the views: summary, memory waterfall, memory grid, full

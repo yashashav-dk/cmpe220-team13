@@ -1,7 +1,7 @@
 /*
  * trace.c -- run a loaded program and write its execution trace.
  *
- * Format: docs/trace.md. In short:
+ * Format, one record per line:
  *
  *     T13TRC 1 / ENTRY / SYM*          header, copied from the image
  *     LOAD hhhh: 8 words               memory right after loading

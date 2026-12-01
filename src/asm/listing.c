@@ -8,7 +8,7 @@
  *   0106  0004                                <- continuation row
  *
  * At most 3 words per row, so the source column always starts at the same
- * place. Rows are right-trimmed. Format: docs/asm.md section 7.
+ * place. Rows are right-trimmed.
  */
 #include <stdio.h>
 

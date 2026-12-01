@@ -9,7 +9,7 @@
  *     +-------+--------+--------+--------+
  *
  * Every field sits on a hex digit, so 0x2012 reads as ADD(2), mode 0,
- * R1, R2. The full specification is docs/isa.md; the opcode table is
+ * R1, R2. The opcode table, with the operand forms of every mode, is
  * include/isa_ops.def.
  *
  * This file and util.h are the only code shared by t13as, t13sim and t13view.

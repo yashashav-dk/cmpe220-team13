@@ -1,11 +1,10 @@
 /*
- * read.c -- the trace reader: .trc text (docs/trace.md) -> vw_trace.
+ * read.c -- the trace reader: .trc text -> vw_trace.
  *
- * Besides parsing, it checks what docs/trace.md rule 11 asks for: the
- * header, step numbers counting up by one, every MEM before-value against
- * the memory rebuilt from LOAD rows and earlier MEM lines, and the END
- * line's STEPS against the number of STEP blocks. Any problem stops the
- * reader with the number of the bad line.
+ * Besides parsing, it checks the header, step numbers counting up by one,
+ * every MEM before-value against the memory rebuilt from LOAD rows and
+ * earlier MEM lines, and the END line's STEPS against the number of STEP
+ * blocks. Any problem stops the reader with the number of the bad line.
  */
 #include "view.h"
 
@@ -106,7 +105,7 @@ static int keyhex(const char *tok, const char *key, uint16_t *out)
     return t13_strncmp(tok, key, k) == 0 && tok[k] == '=' ? hex4(tok + k + 1, out) : -1;
 }
 
-/* Decimal without leading zeros, as docs/trace.md DEC. */
+/* Decimal without leading zeros: the STEP number and END's STEPS=. */
 static int dec(const char *s, unsigned *out)
 {
     unsigned long v = 0;

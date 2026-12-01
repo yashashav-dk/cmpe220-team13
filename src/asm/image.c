@@ -1,8 +1,7 @@
 /*
  * image.c -- write an assembled unit as a T13 memory image (.img).
  *
- * This is the only code that knows the image format; the format itself is
- * specified in docs/image.md. Example:
+ * This is the only code that writes the image format. Example:
  *
  *   T13IMG 1
  *   ENTRY 0000

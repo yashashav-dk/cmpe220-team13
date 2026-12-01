@@ -72,9 +72,9 @@ shasum -a 256 report/Team13_*      # Linux: sha256sum report/Team13_*
 ```
 
 ```
-31b6c355ac1d2c8b3c99a81c5d1a0fa9971f63e45b773195949051b847bf44e6  report/Team13_code.zip
-1d1537ace16ca38aaab50a98034a4af2e3f2b9e49a58b895cbd63f454e2c4287  report/Team13_Part1_CPU_Design.pdf
-418e5bec35e07575e147560ff15497e647fec5876e1d47c1cc1984faf71c1b4d  report/Team13_Part2_Program_Layout.pdf
+12aecf314bdf24cf00e3080e8f798227d31a54ed01dcdd5984ada6a4c473b054  report/Team13_code.zip
+ff0019cc23cf0c1559c5dc4c1b9b51763ab8778701206cc9692fdc0478ddd385  report/Team13_Part1_CPU_Design.pdf
+342efa0a8743e74b58de8c7ae3fc587b6e82f5e8f58617db7f0e90f310ebbab6  report/Team13_Part2_Program_Layout.pdf
 ```
 
 `make dist` and `make report` rebuild these files from the code into `build/`

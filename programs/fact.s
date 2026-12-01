@@ -2,7 +2,7 @@
 ; programs/fact.c, translated by hand. Each C line is kept as a comment
 ; above the instructions that implement it.
 ;
-; Calling convention (docs/abi.md): the caller reserves the return-value
+; Calling convention: the caller reserves the return-value
 ; slot and pushes the argument; the callee builds a 4-word frame with
 ; PUSH FP / MOV FP, SP and leaves its result in [FP+RETV].
 ;
