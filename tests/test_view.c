@@ -373,6 +373,9 @@ static void test_loaded(void)
     CHECK_HAS(o, "0100  0000 0000 0000 0000  0000  result  0\n");
     o = render(vw_loaded, VW_HTML);
     CHECK_HAS(o, "<td class=\"bin\">0001 0001 0000 0000<br>0000 0000 0000 0001</td>");
+    /* HTML shows a data word as a .word statement in hex (0x0180 reads as an
+     * address; 384 does not). */
+    CHECK_HAS(o, "<td class=\"ins\">.word 0x0000</td>");
     vw_free(&T);
 }
 
@@ -381,6 +384,10 @@ static void test_segments(void)
     const char *o;
     CHECK_EQ(rd(slurp("tests/golden/callret.trc")), 0);
     o = render(vw_segments, VW_TEXT);
+    /* A legend before the first snapshot explains the markers. */
+    CHECK(strncmp(o, "* = changed since the previous snapshot; step N = after N instructions;\n"
+                     "Stack: one 4-word frame per call; FP=, SP= mark the rows they point into.\n\n"
+                     "Snapshot 0: after loading", 172) == 0);
     CHECK_HAS(o, "Snapshot 0: after loading");
     CHECK_HAS(o, "Snapshot 1: after step 1, CALL f");
     CHECK_HAS(o, "Snapshot 2: after step 2, RET");

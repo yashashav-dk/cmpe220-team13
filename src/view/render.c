@@ -793,7 +793,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
                     a == VW_DATA_BASE ? "DATA" : "", a, bin, (unsigned)w);
             if (lbl)
                 html_esc(out, lbl);
-            fprintf(out, "</td><td class=\"ins\">.word %u</td></tr>\n", (unsigned)w);
+            fprintf(out, "</td><td class=\"ins\">.word 0x%04X</td></tr>\n", (unsigned)w);
         } else {
             lb_printf(&lb, "%04X  %s  %04X  %-*s  %u", a, bin, (unsigned)w, lw, lbl ? lbl : "", (unsigned)w);
             lb_emit(&lb, out);
@@ -1059,6 +1059,11 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
     layout(t, &L);
     t13_memcpy(mem, t->mem0, sizeof mem);
     t13_memcpy(prev, mem, sizeof prev);
+    /* Text: a legend for the markers (the report's HTML has its own). */
+    if (fmt != VW_HTML)
+        fputs("* = changed since the previous snapshot; step N = after N instructions;\n"
+              "Stack: one 4-word frame per call; FP=, SP= mark the rows they point into.\n\n",
+              out);
     snapshot(t, out, fmt, &L, idx++, 0, 0, mem, prev);
     /* mem follows every step; prev and prev_k hold the last snapshot. */
     for (k = 1; k <= t->nsteps; k++) {
