@@ -152,7 +152,10 @@ section.contrib p { margin: 2pt 0 0; font-size: 10pt; line-height: 1.45; }
 /* one-line key under a section heading (Part 2 snapshots) */
 p.legend { font-size: 8.3pt; color: var(--muted); margin: 0 0 6pt; }
 
-/* use of AI tools: the last page of both reports */
+/* use of AI tools: the last page of both reports. It has no page number;
+ * build.py makes the ##/## total count the numbered pages only. */
+section.ai { page: ai; }
+@page ai { @bottom-center { content: none; } }
 section.ai .member { margin-bottom: 10pt; }
 section.ai p { margin: 2pt 0 0; font-size: 10pt; line-height: 1.45; }
 section.ai p.ai-note { margin-top: 14pt; }

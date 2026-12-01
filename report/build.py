@@ -826,6 +826,11 @@ def find_chrome():
     return next((c for c in cands if c and Path(c).exists()), None)
 
 
+def pdf_pages(path):
+    """Number of pages in a PDF: its /Type /Page objects (not /Pages)."""
+    return len(re.findall(rb"/Type\s*/Page\b(?!s)", Path(path).read_bytes()))
+
+
 def to_pdf(src, dst):
     chrome = find_chrome()
     if chrome:
@@ -866,7 +871,19 @@ def main():
         if pdf.exists():
             pdf.unlink()
         how = to_pdf(h, pdf)
-        print(f"wrote {pdf} ({how})")
+        # The last page (Use of AI tools) has no number, so the ##/## total
+        # counts only the numbered pages: render once to count the pages,
+        # then again with that total.
+        n = pdf_pages(pdf)
+        # Chrome lets the later @page rule win, so repeat the ai page's rule.
+        total = ("<style>@page { @bottom-center { content: counter(page, decimal-leading-zero) \"/%02d\"; } } "
+                 "@page ai { @bottom-center { content: none; } }</style></head>" % (n - 1))
+        h.write_text(h.read_text(encoding="utf-8").replace("</head>", total, 1), encoding="utf-8")
+        pdf.unlink()
+        to_pdf(h, pdf)
+        if pdf_pages(pdf) != n:
+            sys.exit(f"build.py: {pdf} changed from {n} to {pdf_pages(pdf)} pages on the second render")
+        print(f"wrote {pdf} ({how}; pages 01-{n - 1:02d} numbered, the last page not)")
 
 
 if __name__ == "__main__":
