@@ -30,8 +30,9 @@ Part 1 page 11 and Part 2 page 10, "Team member contributions". Check that the
 sentences about you are right. Any of us may be asked to explain any part of
 the code.
 
-The last page of both PDFs, "Use of AI tools" (Part 1 page 24, Part 2 page
-11), says which AI tools each of us used and for what. It is the only place
+The last page of both PDFs, "Use of AI tools" (unnumbered, after Part 1 page
+23/23 and Part 2 page 10/10), says which AI tools each of us used and for
+what. It is the only place
 the submission declares AI use. Check that your line is right; the text is in
 `ai_page()` in `report/build.py`.
 
@@ -73,8 +74,8 @@ shasum -a 256 report/Team13_*      # Linux: sha256sum report/Team13_*
 
 ```
 12aecf314bdf24cf00e3080e8f798227d31a54ed01dcdd5984ada6a4c473b054  report/Team13_code.zip
-ff0019cc23cf0c1559c5dc4c1b9b51763ab8778701206cc9692fdc0478ddd385  report/Team13_Part1_CPU_Design.pdf
-342efa0a8743e74b58de8c7ae3fc587b6e82f5e8f58617db7f0e90f310ebbab6  report/Team13_Part2_Program_Layout.pdf
+a62e4cdb1eceedb9dfda78958de26f8b41781b30def0367d7b8e93b79a478617  report/Team13_Part1_CPU_Design.pdf
+40814d7d99b01f80d5ec418083a485753ba427041471ee64f8c37e1230c00635  report/Team13_Part2_Program_Layout.pdf
 ```
 
 `make dist` and `make report` rebuild these files from the code into `build/`
