@@ -89,6 +89,8 @@ class Tools:
 
 # ---- listings ------------------------------------------------------------------
 
+# A numbered table: the CSS counter counts every <figure> with class tbl.
+TBL_RE = re.compile(r"<figure class=[\"'][^\"']*\btbl\b")
 LINE_RE = re.compile(r"^(?:(?P<label>[A-Za-z_]\w*):)?\s*(?P<ins>[^;]*?)\s*(?:;\s?(?P<cmt>.*))?$")
 
 
@@ -283,6 +285,31 @@ def encoding_table(tools, work):
         "Hex column assembled by <code>t13as</code> and checked against <code>include/isa_ops.def</code>. "
         "Codes E and F, and any MODE not listed, are illegal instructions.</figcaption></figure>"
     )
+
+
+PSEUDOS = [  # (pseudo-instruction, what t13as assembles it as, example)
+    ("NOT Ra", "XOR Ra, #0xFFFF", "NOT R1"),
+    ("PUSH Ra", "SUB SP, #2 · MOV [SP], Ra", "PUSH R1"),
+    ("POP Ra", "MOV Ra, [SP] · ADD SP, #2", "POP R1"),
+]
+
+
+def pseudo_table(tools, work):
+    """NOT, PUSH and POP are not in the encoding table: t13as expands each
+    into real instructions. The words come from assembling the examples."""
+    src = work / "pseudo_examples.s"
+    src.write_text("        .text\n" + "".join(f"        {ex}\n" for *_, ex in PSEUDOS))
+    lst = work / "pseudo_examples.lst"
+    run([tools.asm, src, "-o", work / "pseudo_examples.img", "-l", lst])
+    words = [w for a, w, s in parse_lst(lst) if a]
+    if len(words) != len(PSEUDOS):
+        sys.exit("build.py: the pseudo-instruction examples did not assemble one row each")
+    body = "".join(f"<tr><td class='ins'>{esc(p)}</td><td class='ins'>{esc(x)}</td><td class='ins'>{esc(ex)}</td>"
+                   f"<td><b>{esc(w)}</b></td></tr>" for (p, x, ex), w in zip(PSEUDOS, words))
+    return ("<figure class='tbl keep'><table class='t13 enc'><thead><tr><th class='ins'>Pseudo-instruction</th>"
+            "<th class='ins'>Assembled as</th><th class='ins'>Example</th><th>Hex (from t13as)</th></tr></thead><tbody>"
+            + body + "</tbody></table><figcaption>pseudo-instructions: <code>t13as</code> expands each one into the "
+            "instructions shown, so they need no opcode of their own.</figcaption></figure>")
 
 
 # ---- traces (for the layout figure) -------------------------------------------------
@@ -577,7 +604,7 @@ def title_page(part, title, today):
 <div class="name">{esc(title)}</div>
 <div class="sub">Project Part {part} · Team 13 · the T13 16-bit CPU</div>
 <table>{names}</table>
-<div class="meta">Code: <code>Team13_code.zip</code> (uploaded with this PDF) · <code>{REPO}</code><br>Built {today:%b %d, %Y} from the code by <code>make report</code></div>
+<div class="meta">Code: <code>Team13_code.zip</code> (uploaded with this PDF) · <code>{REPO}</code><br>Built {today:%b %d, %Y}</div>
 </div>"""
 
 
@@ -615,7 +642,7 @@ def tests_table(build):
         (build / "test_asm", "assembler parser, symbols, instruction selection, disasm → asm round trip"),
         (build / "test_assemble", "two-pass assembler, directives, errors, image and listing writers"),
         (build / "test_sim", "simulator: loader errors, every ALU flag rule, jumps, CALL/RET, faults, trace"),
-        (build / "test_view", "viewer: trace checks (rule 11), every view"),
+        (build / "test_view", "viewer: trace file checks, every view"),
     ]
     rows = []
     for exe, what in suites:
@@ -627,10 +654,10 @@ def tests_table(build):
     rows.append(("<code>tests/programs.sh</code>", "every program end to end; each .c compiled natively prints what t13sim leaves in memory",
                  "<br>".join(esc(l) for l in out)))
     last = run(["sh", "tests/libcheck.sh", "."]).strip().splitlines()[-1]
-    rows.append(("<code>tests/libcheck.sh</code>", "src/ calls no C library function except printing and file input", last))
+    rows.append(("<code>tests/libcheck.sh</code>", "src/, include/ and programs/ call no C library function except printing, and reading the program files the tools pass on", last))
     body = "".join(f"<tr><td>{a}</td><td>{b}</td><td><code>{c}</code></td></tr>" for a, b, c in rows)
     return ("<figure class='tbl keep'><table class='facts'><thead><tr><th>Suite</th><th>Checks</th><th>Result (this build)</th></tr></thead>"
-            f"<tbody>{body}</tbody></table><figcaption>test results, captured while building this PDF (<code>make test</code>).</figcaption></figure>")
+            f"<tbody>{body}</tbody></table><figcaption>test results from the full repository (the code zip leaves the tests out), captured while building this PDF.</figcaption></figure>")
 
 
 def seg_colours(html):
@@ -689,7 +716,7 @@ def ai_page():
     ]
     body = "".join(f"<div class='member'><h2>{esc(name)}</h2><p>{text}</p></div>" for name, text in members)
     return ("<section class='ai'><h1>Use of AI tools</h1>" + body
-            + "<p class='ai-note'>We reviewed and tested all of it (<code>make test</code>), and each of us can explain "
+            + "<p class='ai-note'>We reviewed and tested all of it with our test suite, and each of us can explain "
             "any part of the code.</p></section>")
 
 
@@ -710,7 +737,7 @@ def part1(tools, work, today):
     b = [title_page(1, "CPU Design", today)]
     b.append("<section><h1>How to run</h1>" + run_table(1) + "</section>")
     b.append("<section><h1>1 · CPU design</h1>"
-             "<figure class='keep'>" + cpu_svg() + "<figcaption>T13 CPU: datapath and control. Each block is a function in "
+             "<figure class='keep'>" + cpu_svg() + "<figcaption>T13 CPU: datapath and control, implemented in "
              "<code>src/sim/cpu.c</code>; ①–④ is one instruction cycle. " + tbc(SAI) + "</figcaption></figure>"
              "<figure class='keep'>" + insn_svg() + "<figcaption>instruction word: 16 bits, four 4-bit fields, optional EXT word.</figcaption></figure>"
              "<div class='two'>"
@@ -725,7 +752,7 @@ def part1(tools, work, today):
              "<tr><td>C</td><td>ADD carry · SUB/CMP borrow · MUL product &gt; FFFF · SHL/SHR last bit out · else 0</td></tr>"
              "<tr><td>jumps</td><td>unsigned: LT = C, GE = ¬C, GT = ¬C∧¬Z, LE = C∨Z</td></tr>"
              "</tbody></table><figcaption>flags and jump conditions.</figcaption></figure></div></section>")
-    b.append("<section><h1>2 · Instruction encoding</h1>" + encoding_table(tools, work) + "</section>")
+    b.append("<section><h1>2 · Instruction encoding</h1>" + encoding_table(tools, work) + pseudo_table(tools, work) + "</section>")
     b.append("<section><h1>3 · Program A: 8² written in T13 assembly</h1>"
              + listing_table(tools.lst("power"), "<code>programs/power.s</code>: BASE<sup>EXP</sup> = 8² by repeated MUL; addresses and words from <code>t13as</code>.")
              + tools.html_view("power", "grid", confirm=(MANOJ,))
@@ -739,12 +766,17 @@ def part1(tools, work, today):
              + "</section><section><h2>Program B: memory after every instruction</h2>"
              + tools.html_view("fact", "waterfall", confirm=(MANOJ,))
              + "</section>")
-    b.append("<section><h1>5 · Tests</h1>" + tests_table(tools.build) + "</section>")
+    b.append("<section><h1>5 · Tests (repository only, not in the zip)</h1>" + tests_table(tools.build) + "</section>")
     b.append(contrib_page(1))
-    b.append("<section><h1>Appendix A · Program A (8²): memory block after every instruction</h1>"
-             + seg_colours(tools.html_view("power", "blocks", confirm=(MANOJ,))) + "</section>")
-    b.append("<section><h1>Appendix B · Program B (8!): memory block after every instruction</h1>"
-             + seg_colours(tools.html_view("fact", "blocks", confirm=(MANOJ,))) + "</section>")
+    # The appendix tables run over many pages with the caption at the end;
+    # a running header names the table on every page.
+    n = len(TBL_RE.findall("\n".join(b)))
+    for letter, tbl, prog, title in (("A", n + 1, "power", "Program A (8²)"), ("B", n + 2, "fact", "Program B (8!)")):
+        b.append(f"<style>section.app{letter} {{ page: app{letter}; }} @page app{letter} {{ @top-left {{ content: "
+                 f"\"Appendix {letter} · Table {tbl} · {title}: memory block after every instruction\"; "
+                 "font: 7.5pt 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #777; } }</style>"
+                 f"<section class='app{letter}'><h1>Appendix {letter} · {title}: memory block after every instruction</h1>"
+                 + seg_colours(tools.html_view(prog, "blocks", confirm=(MANOJ,))) + "</section>")
     b.append(ai_page())
     return page("Team 13 · Part 1 · CPU Design", "\n".join(b), "CMPE 220 · Team 13 · Part 1: CPU Design")
 
@@ -757,7 +789,7 @@ def part2(tools, work, today):
     b.append("<section><h1>1 · Program layout</h1>"
              "<figure class='keep'>" + layout_svg(syms, fps, min_sp, text_end, funcs)
              + "<figcaption>layout of <code>recfact</code> in the 1 KiB memory, to scale: Text, Data, Heap, Stack. " + tbc(SAI) + "</figcaption></figure>"
-             "<figure class='keep'>" + frame_svg() + "<figcaption>one stack frame (<code>docs/abi.md</code>). " + tbc(SAI) + "</figcaption></figure></section>")
+             "<figure class='keep'>" + frame_svg() + "<figcaption>one stack frame: what each call to <code>fact</code> pushes, and where FP points. " + tbc(SAI) + "</figcaption></figure></section>")
     b.append("<section><h1>2 · Calling sequence</h1>"
              "<figure class='tbl keep'><table class='facts'><thead><tr><th>#</th><th>Caller</th><th>Callee</th><th>SP after (first call)</th></tr></thead><tbody>"
              "<tr><td>1</td><td><code>SUB SP, #2</code> return-value slot</td><td></td><td><code>03FE</code></td></tr>"
@@ -773,8 +805,11 @@ def part2(tools, work, today):
              + "</section>")
     b.append("<section><h1>3 · Executable loaded into memory</h1>" + tools.html_view("recfact", "loaded") + "</section>")
     snaps = tools.html_view("recfact", "segments", table=False, confirm=(SAI, MANOJ))
-    b.append("<section><h1>4 · The four segments at every call, every return, and the end</h1>" + snaps + "</section>")
-    b.append("<section><h1>5 · Tests</h1>" + tests_table(tools.build) + "</section>")
+    b.append("<section><h1>4 · The four segments at every call, every return, and the end</h1>"
+             "<p class='legend'>shaded = changed since the previous snapshot · red box = the word SP points to · "
+             "step N = after N instructions · Stack: one 4-word frame per call (OLDFP, RA = return address, "
+             "ARG = n, RETV = return value)</p>" + snaps + "</section>")
+    b.append("<section><h1>5 · Tests (repository only, not in the zip)</h1>" + tests_table(tools.build) + "</section>")
     b.append(contrib_page(2))
     b.append(ai_page())
     return page("Team 13 · Part 2 · Program Layout & Execution", "\n".join(b), "CMPE 220 · Team 13 · Part 2: Program Layout & Execution")
