@@ -32,7 +32,7 @@ char *t13_strpbrk(const char *s, const char *set);
  * Returns t13_strlen(src); a result >= cap means src was cut short. */
 size_t t13_strlcpy(char *dst, const char *src, size_t cap);
 
-/* Append src to the string in dst[cap], always 0-terminated.
+/* Append src to the string in dst[cap]; 0-terminated if dst was.
  * Returns the length it tried to make; >= cap means it was cut short. */
 size_t t13_strlcat(char *dst, const char *src, size_t cap);
 

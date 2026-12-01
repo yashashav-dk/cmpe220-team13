@@ -1,8 +1,9 @@
 /*
  * isa.c -- encoder / decoder / disassembler for the T13 16-bit ISA.
  *
- * Everything here is driven by the opcode table in include/isa_ops.def,
- * so adding or changing an operation means editing that one line.
+ * Encoding, decoding and the validity checks come from the opcode table in
+ * include/isa_ops.def; isa_disasm adds per-op text for SYS, MOV, SHIFT,
+ * JMP, CALL and RET.
  * See docs/isa.md for the specification and include/isa.h for the API.
  */
 #include "isa.h"
@@ -45,14 +46,18 @@ static isa_status check_fields(unsigned op, unsigned mode, unsigned ra, unsigned
         return ISA_ERR_OPCODE;
     if (mode >= info->nmodes)
         return ISA_ERR_MODE;
+    /* only isa_encode can fail here: a decoded field has 4 bits */
     if (ra >= REG_COUNT || rb >= REG_COUNT)
         return ISA_ERR_REG;
+    /* a register field that this mode does not use must be 0 */
     bit = (uint16_t)(1u << mode);
     if ((!(info->ra_mask & bit) && ra != 0) || (!(info->rb_mask & bit) && rb != 0))
         return ISA_ERR_FIELD;
     return ISA_OK;
 }
 
+/* Bit `mode` of the op's EXT mask, or -1 if the op is reserved or the mode
+ * is undefined. The register fields are not checked here. */
 int isa_needs_ext(unsigned op, unsigned mode)
 {
     const op_info *info = lookup(op);
@@ -62,6 +67,8 @@ int isa_needs_ext(unsigned op, unsigned mode)
     return (info->ext_mask >> mode) & 1u;
 }
 
+/* Splits the word into its four 4-bit fields (OP 15-12, MODE 11-8, Ra 7-4,
+ * Rb 3-0; see isa.h), checks them, and returns 2, 4, or 0 if illegal. */
 unsigned isa_length(uint16_t word)
 {
     unsigned op = (word >> 12) & 0xFu;
@@ -71,9 +78,13 @@ unsigned isa_length(uint16_t word)
 
     if (check_fields(op, mode, ra, rb) != ISA_OK)
         return 0;
+    /* the fields are legal, so isa_needs_ext gives 0 or 1 here, never -1 */
     return isa_needs_ext(op, mode) ? 4u : 2u;
 }
 
+/* Checks the fields, packs them into one word (OP in bits 15-12 down to Rb in
+ * bits 3-0) and writes it, then the EXT word if the mode takes one. On an
+ * error nothing is written and *len is left alone. */
 isa_status isa_encode(const isa_insn *in, uint8_t *out, size_t cap, size_t *len)
 {
     isa_status st = check_fields(in->op, in->mode, in->ra, in->rb);
@@ -82,13 +93,16 @@ isa_status isa_encode(const isa_insn *in, uint8_t *out, size_t cap, size_t *len)
 
     if (st != ISA_OK)
         return st;
+    /* the (op, mode) pair decides the length; in->has_ext is not used */
     need = isa_needs_ext(in->op, in->mode) ? 4u : 2u;
     if (cap < need)
         return ISA_ERR_SPACE;
 
+    /* 4 bits per field: OP, MODE, Ra, Rb from the top down */
     word = (uint16_t)((in->op << 12) | (in->mode << 8) | (in->ra << 4) | in->rb);
     out[0] = (uint8_t)(word & 0xFFu); /* little-endian: low byte first */
     out[1] = (uint8_t)(word >> 8);
+    /* the EXT word, also low byte first */
     if (need == 4) {
         out[2] = (uint8_t)(in->ext & 0xFFu);
         out[3] = (uint8_t)(in->ext >> 8);
@@ -97,6 +111,9 @@ isa_status isa_encode(const isa_insn *in, uint8_t *out, size_t cap, size_t *len)
     return ISA_OK;
 }
 
+/* Inverse of isa_encode: reads the word low byte first, splits it into OP,
+ * MODE, Ra and Rb, checks them, then reads the EXT word if the mode takes
+ * one. *len is set only on ISA_OK. */
 isa_status isa_decode(const uint8_t *mem, size_t avail, isa_insn *out, size_t *len)
 {
     uint16_t word;
@@ -104,6 +121,7 @@ isa_status isa_decode(const uint8_t *mem, size_t avail, isa_insn *out, size_t *l
 
     if (avail < 2)
         return ISA_ERR_TRUNC;
+    /* the instruction word, split into its four 4-bit fields */
     word = (uint16_t)(mem[0] | (mem[1] << 8));
     out->op = (uint8_t)((word >> 12) & 0xFu);
     out->mode = (uint8_t)((word >> 8) & 0xFu);
@@ -112,10 +130,12 @@ isa_status isa_decode(const uint8_t *mem, size_t avail, isa_insn *out, size_t *l
     out->ext = 0;
     out->has_ext = 0;
 
+    /* reserved op, undefined mode, or a non-zero unused register field */
     st = check_fields(out->op, out->mode, out->ra, out->rb);
     if (st != ISA_OK)
         return st;
 
+    /* the EXT word, in the modes that take one */
     if (isa_needs_ext(out->op, out->mode)) {
         if (avail < 4)
             return ISA_ERR_TRUNC;
@@ -153,6 +173,9 @@ static int two_operand(const char *mn, unsigned form, const isa_insn *in, char *
     }
 }
 
+/* Writes the text into buf; SYS, SHIFT and JMP get their per-mode names
+ * (HALT/NOP, SHL/SHR, JEQ/JNE/...); "???" if the op is reserved or the mode
+ * is undefined. Unused register fields are not checked. */
 int isa_disasm(const isa_insn *in, char *buf, size_t cap)
 {
     static const char *const jmp_names[] = {"JMP", "JEQ", "JNE", "JLT", "JGE", "JGT", "JLE"};
@@ -166,6 +189,8 @@ int isa_disasm(const isa_insn *in, char *buf, size_t cap)
     case OP_SYS:
         return snprintf(buf, cap, "%s", m == SYS_HALT ? "HALT" : "NOP");
     case OP_MOV:
+        /* 4, 5: store Rb to memory; 6: load from an absolute address;
+         * 7: store Ra to an absolute address; 0-3: the shared forms */
         switch (m) {
         case 4: return snprintf(buf, cap, "MOV [%s], %s", reg(in->ra), reg(in->rb));
         case 5: return snprintf(buf, cap, "MOV [%s+%u], %s", reg(in->ra), (unsigned)in->ext, reg(in->rb));
@@ -177,6 +202,7 @@ int isa_disasm(const isa_insn *in, char *buf, size_t cap)
         /* modes 0/1 shift left, 2/3 shift right; even = register, odd = #EXT */
         return two_operand(m < 2 ? "SHL" : "SHR", m & 1u, in, buf, cap);
     case OP_JMP:
+        /* m < nmodes (7) was checked above, so jmp_names[m] is in range */
         return snprintf(buf, cap, "%s 0x%04X", jmp_names[m], (unsigned)in->ext);
     case OP_CALL:
         return snprintf(buf, cap, "CALL 0x%04X", (unsigned)in->ext);
@@ -187,18 +213,22 @@ int isa_disasm(const isa_insn *in, char *buf, size_t cap)
     }
 }
 
+/* The name column of isa_ops.def ("SYS", "SHIFT" and "JMP" are not refined
+ * per mode here), or "???" for a reserved op. */
 const char *isa_op_name(unsigned op)
 {
     const op_info *info = lookup(op);
     return info ? info->name : "???";
 }
 
+/* The flags column of isa_ops.def; 0 for a reserved op. */
 int isa_sets_flags(unsigned op)
 {
     const op_info *info = lookup(op);
     return info ? info->flags : 0;
 }
 
+/* Fixed message text for each status code, for t13as and t13sim errors. */
 const char *isa_strerror(isa_status st)
 {
     switch (st) {

@@ -74,6 +74,7 @@ typedef struct {
 
 /* Words emitted by one machine instruction or one .word line. */
 typedef struct {
+    /* addr is where words[0] goes; line is the 1-based source line. */
     uint16_t addr;
     asm_seg seg;
     uint16_t words[ASM_MAX_OPDS];
@@ -110,6 +111,7 @@ int parse_line(const char *text, int line, stmt *out, char *err, size_t errcap);
 int parse_is_register(const char *name, uint8_t *reg);
 
 /* symtab.c */
+/* Empty the table. */
 void symtab_init(symtab *t);
 /* 1 defined; 0 already defined; -1 table full. */
 int symtab_define(symtab *t, const char *name, uint16_t value, int line, int is_label);
@@ -131,6 +133,9 @@ int assemble_text(const char *name, const char *text, asm_unit *u);
 int assemble_file(const char *path, asm_unit *u);
 
 /* image.c, listing.c */
+
+/* Write the .img image or the .lst listing of a unit that assembled with
+ * no errors. */
 void write_image(const asm_unit *u, FILE *out);
 void write_listing(const asm_unit *u, FILE *out);
 

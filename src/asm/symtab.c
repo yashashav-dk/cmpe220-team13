@@ -7,11 +7,13 @@
 
 #include "asm.h"
 
+/* Empty the table (count 0, all names cleared). */
 void symtab_init(symtab *t)
 {
     t13_memset(t, 0, sizeof *t);
 }
 
+/* Add a symbol; 1 added, 0 name already defined, -1 table full (asm.h). */
 int symtab_define(symtab *t, const char *name, uint16_t value, int line, int is_label)
 {
     symbol *s;
@@ -29,6 +31,7 @@ int symtab_define(symtab *t, const char *name, uint16_t value, int line, int is_
     return 1;
 }
 
+/* Linear search, exact (case-sensitive) match; NULL if not defined. */
 const symbol *symtab_find(const symtab *t, const char *name)
 {
     int i;

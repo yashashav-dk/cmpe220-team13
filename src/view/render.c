@@ -13,13 +13,16 @@
  *   segments   Text / Data / Heap / Stack at load, at every CALL and RET,
  *              and at HALT; the stack 4 words per row, one frame per row
  *
- * Text output marks a changed cell with '*' after it. HTML output is a
- * <figure> per view (class "chg" on changed cells) for the report.
+ * Text output marks a changed cell with '*' after it. HTML output is for
+ * the report: a <pre> for the summary, one or more <figure>s for the other
+ * views, class "chg" on changed cells. vw_peek prints one final value.
  */
 #include "view.h"
 
 #include <stdarg.h>
 
+/* Register names for headings and REGS lines: R13 and R14 print as FP and
+ * SP, their roles in the calling convention. */
 static const char *const REG_NAMES[REG_COUNT] = {
     "R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7",
     "R8", "R9", "R10", "R11", "R12", "FP", "SP", "R15",
@@ -34,6 +37,8 @@ typedef struct {
     size_t len;
 } line_buf;
 
+/* Append printf-style text to the line. Text that does not fit in buf is
+ * dropped, so an overlong row is cut short instead of overflowing. */
 static void lb_printf(line_buf *lb, const char *fmt, ...)
 {
     va_list ap;
@@ -48,6 +53,8 @@ static void lb_printf(line_buf *lb, const char *fmt, ...)
         lb->len += (size_t)n < sizeof lb->buf - lb->len ? (size_t)n : sizeof lb->buf - lb->len - 1;
 }
 
+/* Write the line without its trailing spaces, end it with a newline and
+ * empty the buffer for the next line. */
 static void lb_emit(line_buf *lb, FILE *out)
 {
     while (lb->len > 0 && lb->buf[lb->len - 1] == ' ')
@@ -57,6 +64,8 @@ static void lb_emit(line_buf *lb, FILE *out)
     lb->len = 0;
 }
 
+/* Write s with < > & and " replaced by HTML entities. In HTML output every
+ * label, disassembly text and program name goes through it. */
 static void html_esc(FILE *out, const char *s)
 {
     for (; *s; s++) {
@@ -70,7 +79,8 @@ static void html_esc(FILE *out, const char *s)
     }
 }
 
-/* "<name>: " caption prefix, or nothing. */
+/* Open a <figcaption> and, if a program name was set (--name), write it as
+ * "<code>name</code>: ". The caller writes the rest and closes it. */
 static void caption_start(const vw_trace *t, FILE *out)
 {
     fputs("<figcaption>", out);
@@ -81,6 +91,7 @@ static void caption_start(const vw_trace *t, FILE *out)
     }
 }
 
+/* Registers and flags after step k; k = 0 is the state after loading. */
 static const vw_state *state_at(const vw_trace *t, unsigned k)
 {
     return k == 0 ? &t->state0 : &t->step[k - 1].after;
@@ -116,6 +127,8 @@ static void written_words(const vw_trace *t, uint8_t *written)
             written[t->step[k].write[i].addr / 2] = 1;
 }
 
+/* Segment of addr in the fixed memory map: "TEXT", "DATA", "HEAP" or
+ * "STACK". Printed in SEG columns and used as the HTML row class. */
 static const char *seg_name(uint16_t addr)
 {
     if (addr < VW_DATA_BASE)
@@ -158,6 +171,7 @@ static int is_function(const vw_trace *t, uint16_t addr)
 
     if (addr == t->entry)
         return 1;
+    /* 0xC000 is the CALL instruction word; its EXT word is the target. */
     for (k = 0; k < t->nsteps; k++)
         if (t->step[k].ir == 0xC000 && t->step[k].ext == addr)
             return 1;
@@ -215,6 +229,7 @@ static void ascii2(const uint8_t *mem, uint16_t addr, char out[3])
     out[2] = '\0';
 }
 
+/* How the run ended, for the END line and the captions. */
 static const char *end_name(vw_end e)
 {
     return e == VW_END_HALT ? "HALT" : e == VW_END_LIMIT ? "LIMIT" : "ERROR";
@@ -222,6 +237,9 @@ static const char *end_name(vw_end e)
 
 /* ---- summary ------------------------------------------------------------ */
 
+/* Summary view: the END line, registers, flags, then every word whose value
+ * at the end differs from its value after loading. HTML puts the same
+ * lines, escaped, in a <pre>. */
 void vw_summary(const vw_trace *t, FILE *out, vw_format fmt)
 {
     static uint8_t mem[VW_MEM_SIZE];
@@ -234,6 +252,7 @@ void vw_summary(const vw_trace *t, FILE *out, vw_format fmt)
     if (fmt == VW_HTML)
         fputs("<pre class=\"t13\">", out);
 
+/* Write line[] as one output line, HTML-escaped in HTML. */
 #define OUT_LINE()                                                                 \
     do {                                                                           \
         if (fmt == VW_HTML)                                                        \
@@ -242,6 +261,7 @@ void vw_summary(const vw_trace *t, FILE *out, vw_format fmt)
             fprintf(out, "%s\n", line);                                            \
     } while (0)
 
+    /* END line; an error also carries the trace's message. */
     if (t->end == VW_END_ERROR)
         snprintf(line, sizeof line, "END ERROR after %u steps, PC=%04X: %s", t->nsteps,
                  (unsigned)t->end_pc, t->end_msg);
@@ -250,6 +270,7 @@ void vw_summary(const vw_trace *t, FILE *out, vw_format fmt)
                  (unsigned)t->end_pc);
     OUT_LINE();
 
+    /* Registers and flags after the last step. */
     n = (size_t)snprintf(line, sizeof line, "REGS");
     for (r = 0; r < REG_COUNT; r++)
         n += (size_t)snprintf(line + n, sizeof line - n, " %s=%04X", REG_NAMES[r], (unsigned)st->reg[r]);
@@ -257,6 +278,8 @@ void vw_summary(const vw_trace *t, FILE *out, vw_format fmt)
     snprintf(line, sizeof line, "FLAGS Z=%u N=%u C=%u", (unsigned)st->z, (unsigned)st->n, (unsigned)st->c);
     OUT_LINE();
 
+    /* Changed words: address, label (or segment), loaded -> final value in
+     * hex, and the final value in decimal; n counts them. */
     snprintf(line, sizeof line, "Memory words changed (after loading -> at the end):");
     OUT_LINE();
     n = 0;
@@ -281,6 +304,9 @@ void vw_summary(const vw_trace *t, FILE *out, vw_format fmt)
 
 /* ---- waterfall ---------------------------------------------------------- */
 
+/* Waterfall view: row 0 is the loaded state, then one row per step: PC,
+ * instruction, registers that ever change, flags, words some step writes.
+ * Cells that differ from the row above are marked (flags in HTML only). */
 void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
 {
     static uint8_t mem[VW_MEM_SIZE], prev[VW_MEM_SIZE], written[VW_MEM_SIZE / 2];
@@ -299,6 +325,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
         if (written[a / 2])
             cols[ncols++] = (uint16_t)a;
 
+    /* Header row; HTML also puts a word's label, if any, under its address. */
     if (fmt == VW_HTML) {
         fputs("<figure class=\"t13fig\">\n<table class=\"t13 waterfall\">\n<thead><tr>"
               "<th>Step</th><th>PC</th><th>Instruction</th>",
@@ -328,6 +355,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
         lb_emit(&lb, out);
     }
 
+    /* One row per state: mem is memory after step k, prev before it. */
     t13_memcpy(mem, t->mem0, sizeof mem);
     t13_memcpy(prev, mem, sizeof prev);
     for (k = 0; k <= t->nsteps; k++) {
@@ -344,6 +372,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
                 html_esc(out, t->step[k - 1].text);
                 fputs("</td>", out);
             }
+            /* Registers and flags: marked if this step changed them. */
             for (r = 0; r < REG_COUNT; r++)
                 if (reg_used[r])
                     fprintf(out, "<td%s>%04X</td>", k && st->reg[r] != ps->reg[r] ? " class=\"chg\"" : "",
@@ -352,6 +381,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
                     k && st->z != ps->z ? " class=\"chg\"" : "", (unsigned)st->z,
                     k && st->n != ps->n ? " class=\"chg\"" : "", (unsigned)st->n,
                     k && st->c != ps->c ? " class=\"chg\"" : "", (unsigned)st->c);
+            /* Memory words: marked if this step changed the value. */
             for (i = 0; i < ncols; i++) {
                 uint16_t w = vw_word(mem, cols[i]);
                 fprintf(out, "<td%s>%04X</td>", w != vw_word(prev, cols[i]) ? " class=\"chg\"" : "",
@@ -359,6 +389,8 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
             }
             fputs("</tr>\n", out);
         } else {
+            /* Text: the same cells; '*' after a changed register or
+             * memory word (the flags are not marked). */
             if (k == 0)
                 lb_printf(&lb, "%4u  %-4s  %-20s  ", k, "----", "(loaded)");
             else
@@ -376,6 +408,7 @@ void vw_waterfall(const vw_trace *t, FILE *out, vw_format fmt)
         t13_memcpy(prev, mem, sizeof prev);
     }
 
+    /* HTML: close the table and add the caption. */
     if (fmt == VW_HTML) {
         fputs("</tbody>\n</table>\n", out);
         caption_start(t, out);
@@ -415,6 +448,8 @@ static void grid_rows(const vw_trace *t, FILE *out, vw_format fmt, const uint8_t
     line_buf lb = {{0}, 0};
     unsigned i, w;
 
+    /* HTML: one row per 16 bytes, with the segment name as its class and
+     * a word's label, if any, under its value. */
     if (fmt == VW_HTML) {
         fputs("<table class=\"t13 grid\">\n<thead><tr><th>Seg</th><th>Addr</th>", out);
         for (w = 0; w < 16; w += 2)
@@ -441,6 +476,7 @@ static void grid_rows(const vw_trace *t, FILE *out, vw_format fmt, const uint8_t
         return;
     }
 
+    /* Text: a header row, then one row of 8 words per 16 bytes. */
     lb_printf(&lb, "%-5s  %-4s  ", "SEG", "ADDR");
     for (w = 0; w < 16; w += 2)
         lb_printf(&lb, "+%-4X", w);
@@ -455,6 +491,8 @@ static void grid_rows(const vw_trace *t, FILE *out, vw_format fmt, const uint8_t
     }
 }
 
+/* Grid view: the rows block_rows() picks, shown after loading and again at
+ * the end with the words that changed since loading marked. */
 void vw_grid(const vw_trace *t, FILE *out, vw_format fmt)
 {
     static uint8_t final[VW_MEM_SIZE];
@@ -550,6 +588,8 @@ static void block_table(const vw_trace *t, FILE *out, vw_format fmt, const uint8
         lb_printf(&lb, "%-5s  %-4s  %-5s  %-19s  %-5s  %s", "SEG", "ADDR", "HEX", "BINARY", "ASCII", "CONTENT");
         lb_emit(&lb, out);
     }
+    /* One row per word; CONTENT is note[] for a Text word and data_note()
+     * for any other. */
     for (i = 0; i < n; i++) {
         uint16_t a = words[i], v = vw_word(mem, a);
         int chg = prev != NULL && v != vw_word(prev, a);
@@ -582,6 +622,8 @@ static void block_table(const vw_trace *t, FILE *out, vw_format fmt, const uint8
         fputs("</tbody>\n</table>\n", out);
 }
 
+/* Blocks view: block_table() after loading and after every step, over the
+ * same word list; a step's table marks the words whose value it changed. */
 void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
 {
     static uint8_t mem[VW_MEM_SIZE], prev[VW_MEM_SIZE];
@@ -589,11 +631,13 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
     static char note[VW_DATA_BASE / 2][48];
     unsigned n, k;
 
+    /* The word list and the Text notes are worked out once, for all steps. */
     t13_memset(note, 0, sizeof note);
     n = block_words(t, words);
     code_notes(t, note);
     t13_memcpy(mem, t->mem0, sizeof mem);
 
+    /* The block after loading, with nothing marked. */
     if (fmt == VW_HTML) {
         fputs("<figure class=\"t13fig\">\n<div class=\"blocks\">\n", out);
         fputs("<div class=\"block\"><div class=\"bhead\">After loading (before step 1)</div>\n", out);
@@ -605,6 +649,7 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
         fprintf(out, "Memory block after loading (before step 1)\n");
         block_table(t, out, fmt, mem, NULL, &t->state0, words, n, note);
     }
+    /* One block per step, marked against memory before that step. */
     for (k = 1; k <= t->nsteps; k++) {
         t13_memcpy(prev, mem, sizeof prev);
         apply_step(t, k, mem);
@@ -620,6 +665,7 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
             block_table(t, out, fmt, mem, prev, state_at(t, k), words, n, note);
         }
     }
+    /* HTML: close the blocks and add the caption. */
     if (fmt == VW_HTML) {
         fputs("</div>\n", out);
         caption_start(t, out);
@@ -633,7 +679,9 @@ void vw_blocks(const vw_trace *t, FILE *out, vw_format fmt)
 
 /* ---- loaded executable -------------------------------------------------- */
 
-/* Last Data address worth showing (+2), or VW_DATA_BASE if none. */
+/* End (last address + 2) of the words in [lo, hi) worth showing: non-zero
+ * after loading, written during the run, or labelled; lo if there are none.
+ * Used for the Data segment (loaded view) and the Heap (segments view). */
 static uint16_t data_end(const vw_trace *t, uint16_t lo, uint16_t hi)
 {
     static uint8_t written[VW_MEM_SIZE / 2];
@@ -646,6 +694,8 @@ static uint16_t data_end(const vw_trace *t, uint16_t lo, uint16_t hi)
     return (uint16_t)end;
 }
 
+/* Width of the text LABEL column in the loaded view: the longest symbol
+ * name in [lo, hi), at least 6. */
 static int label_width(const vw_trace *t, uint16_t lo, uint16_t hi)
 {
     unsigned i;
@@ -656,6 +706,9 @@ static int label_width(const vw_trace *t, uint16_t lo, uint16_t hi)
     return w;
 }
 
+/* Loaded view: each Text instruction in binary, hex and decoded, then the
+ * Data words with labels and values, then one summary line each for Heap
+ * and Stack. */
 void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
 {
     uint16_t end = code_end(t), dend = data_end(t, VW_DATA_BASE, VW_HEAP_BASE);
@@ -663,6 +716,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
     line_buf lb = {{0}, 0};
     unsigned a;
 
+    /* Header: the HTML table head, or the ENTRY line and Text titles. */
     if (fmt == VW_HTML)
         fputs("<figure class=\"t13fig\">\n<table class=\"t13 loaded\">\n<thead><tr><th>Seg</th><th>Addr</th>"
               "<th>Binary</th><th>Hex</th><th>Label</th><th>Decoded</th></tr></thead>\n<tbody>\n",
@@ -672,6 +726,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
                      "ADDR  %-40s  WORDS      %-*s  INSTRUCTION\n",
                 (unsigned)t->entry, 0u, (unsigned)(end ? end - 1 : 0), "BINARY", lw, "LABEL");
 
+    /* Text: one row per instruction; a two-word one shows both words. */
     for (a = 0; a < end;) {
         uint8_t b[4] = {0, 0, 0, 0};
         isa_insn in;
@@ -683,6 +738,8 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
         t13_memcpy(b, t->mem0 + a, a + 4 <= VW_MEM_SIZE ? 4 : 2);
         if (isa_decode(b, 4, &in, &len) == ISA_OK) {
             isa_disasm(&in, text, sizeof text);
+            /* JMP, CALL and MOV with an absolute address (modes 6 and 7):
+             * the EXT word is an address; show the label there, if any. */
             if (in.has_ext && (in.op == OP_JMP || in.op == OP_CALL || (in.op == OP_MOV && in.mode >= 6))) {
                 const char *s = vw_sym_at(t, in.ext);
                 if (s)
@@ -723,6 +780,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
         a += (unsigned)len;
     }
 
+    /* Data: one row per word, up to the last one worth showing. */
     if (fmt != VW_HTML)
         fprintf(out, "\nDATA   0100-017F  globals\nADDR  %-19s  WORD  %-*s  VALUE\n", "BINARY", lw, "LABEL");
     for (a = VW_DATA_BASE; a < dend; a += 2) {
@@ -741,6 +799,7 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
             lb_emit(&lb, out);
         }
     }
+    /* Heap and Stack: one summary row each; HTML then adds the caption. */
     if (fmt == VW_HTML) {
         fprintf(out, "<tr class=\"HEAP\"><td>HEAP</td><td>0180&ndash;027F</td><td colspan=\"4\">all 0 at load"
                      "</td></tr>\n<tr class=\"STACK\"><td>STACK</td><td>0280&ndash;03FF</td><td colspan=\"4\">"
@@ -759,6 +818,8 @@ void vw_loaded(const vw_trace *t, FILE *out, vw_format fmt)
 
 /* ---- four-segment snapshots --------------------------------------------- */
 
+/* 1 if step s is a CALL (0xC000), RET (0xD000) or HALT (0x0000): the steps
+ * the segments view takes a snapshot after. */
 static int is_snapshot(const vw_step *s)
 {
     return s->ir == 0xC000 || s->ir == 0xD000 || s->ir == 0x0000;
@@ -778,6 +839,9 @@ static void event_name(const vw_trace *t, const vw_step *s, char *buf, size_t ca
     }
 }
 
+/* What the segments view shows, worked out once for the whole run so every
+ * snapshot has the same rows: the code size, the Data words worth showing
+ * (data[0..ndata)), the Heap words in use and how far down the stack goes. */
 typedef struct {
     uint16_t text_end;
     uint16_t data[VW_MEM_SIZE / 2];
@@ -787,6 +851,9 @@ typedef struct {
     int stack_used;
 } seg_layout;
 
+/* Fill L: Text up to code_end(); Data words that are non-zero at load,
+ * written or labelled; the Heap up to data_end(); the stack from the lowest
+ * of SP at load, SP after every step and any written Stack word. */
 static void layout(const vw_trace *t, seg_layout *L)
 {
     static uint8_t written[VW_MEM_SIZE / 2];
@@ -801,12 +868,15 @@ static void layout(const vw_trace *t, seg_layout *L)
             L->data[L->ndata++] = (uint16_t)a;
     L->heap_lo = VW_HEAP_BASE;
     L->heap_hi = data_end(t, VW_HEAP_BASE, VW_STACK_BASE);
+    /* Lowest stack address reached, by SP or by a write. */
     for (k = 1; k <= t->nsteps; k++)
         if (t->step[k - 1].after.reg[REG_SP] < lowest)
             lowest = t->step[k - 1].after.reg[REG_SP];
     for (a = VW_STACK_BASE; a < VW_MEM_SIZE; a += 2)
         if (written[a / 2] && a < lowest)
             lowest = (uint16_t)a;
+    /* In use if that is below the top of memory. Rows start on an 8-byte
+     * boundary (one 4-word frame per row), never below the Stack base. */
     if (lowest < VW_MEM_SIZE) {
         L->stack_used = 1;
         L->stack_lo = (uint16_t)(lowest < VW_STACK_BASE ? VW_STACK_BASE : lowest & ~7u);
@@ -823,6 +893,8 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
     line_buf lb = {{0}, 0};
     unsigned i, r;
     uint16_t row, sp = st->reg[REG_SP], fp = st->reg[REG_FP];
+    /* Stack column titles: the 4 words of a call frame, by offset from FP:
+     * old FP, return address, argument, return value. */
     static const char *const SLOT[4] = {"+0 OLDFP", "+2 RA", "+4 ARG", "+6 RETV"};
 
     if (k > 0)
@@ -832,7 +904,10 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
         fputs("<figure class=\"t13fig snap\">\n<div class=\"segs\">\n", out);
         /* registers */
         fputs("<table class=\"t13 regs\"><thead><tr><th colspan=\"2\">Registers</th></tr></thead><tbody>\n", out);
+        /* PC of the next instruction: ENTRY at load, else the PC of step
+         * k+1, or the end PC after the last step. */
         fprintf(out, "<tr><td>PC</td><td>%04X</td></tr>\n", (unsigned)(k == 0 ? t->entry : (k < t->nsteps ? t->step[k].pc : t->end_pc)));
+        /* R0-R3, FP and SP, marked if changed since the previous snapshot. */
         for (r = 0; r < 4; r++)
             fprintf(out, "<tr><td>%s</td><td%s>%04X</td></tr>\n", REG_NAMES[r],
                     st->reg[r] != ps->reg[r] ? " class=\"chg\"" : "", (unsigned)st->reg[r]);
@@ -871,6 +946,8 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
         for (i = 0; i < 4; i++)
             fprintf(out, "<th>%s</th>", SLOT[i]);
         fputs("<th></th></tr></thead><tbody>\n", out);
+        /* One row of 4 words per 8 bytes, from 03F8 down to stack_lo. Rows
+         * wholly below SP are "free"; the word at SP gets class "sp". */
         if (!L->stack_used)
             fputs("<tr><td colspan=\"6\">empty (SP = 0400)</td></tr>\n", out);
         else
@@ -882,6 +959,7 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
                     int chg = w != vw_word(prev, a);
                     const char *cls = chg ? (a == sp ? "chg sp" : "chg") : (a == sp ? "sp" : "");
                     fprintf(out, "<td%s%s%s>%04X", cls[0] ? " class=\"" : "", cls, cls[0] ? "\"" : "", (unsigned)w);
+                    /* RA: also show where it points, as function+offset. */
                     if (i == 1 && w != 0) {
                         code_ref(t, w, ref, sizeof ref);
                         if (ref[0]) {
@@ -892,6 +970,7 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
                     }
                     fputs("</td>", out);
                 }
+                /* Note: where FP and SP point, or that the row is free. */
                 fputs("<td class=\"note\">", out);
                 if (fp == row)
                     fputs("&larr; FP ", out);
@@ -902,6 +981,7 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
                 fputs("</td></tr>\n", out);
             }
         fputs("</tbody></table>\n</div>\n", out);
+        /* Caption: the snapshot number and the step and event it follows. */
         caption_start(t, out);
         if (k == 0)
             fprintf(out, "snapshot %u, after loading: Text / Data / Heap / Stack.</figcaption>\n</figure>\n", idx);
@@ -915,6 +995,8 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
         return;
     }
 
+    /* Text: the same sections but no PC; '*' marks changed Data, Heap and
+     * Stack words (not registers); the RA column has no function names. */
     if (k == 0)
         fprintf(out, "Snapshot %u: after loading\n", idx);
     else
@@ -948,12 +1030,14 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
     }
     fprintf(out, "  Stack  ROW   +0 OLDFP  +2 RA   +4 ARG  +6 RETV\n");
     for (row = 0x03F8; row >= L->stack_lo && row >= VW_STACK_BASE; row = (uint16_t)(row - 8)) {
+        /* Cell widths, lined up with the column titles above. */
         static const int width[4] = {10, 8, 8, 8};
         lb_printf(&lb, "         %04X  ", (unsigned)row);
         for (i = 0; i < 4; i++) {
             uint16_t a = (uint16_t)(row + 2 * i), w = vw_word(mem, a);
             lb_printf(&lb, "%04X%c%*s", (unsigned)w, w != vw_word(prev, a) ? '*' : ' ', width[i] - 5, "");
         }
+        /* Where FP and SP point, or that the row is free. */
         if (fp == row)
             lb_printf(&lb, "FP=%04X ", (unsigned)fp);
         if (sp >= row && sp < row + 8)
@@ -964,6 +1048,8 @@ static void snapshot(const vw_trace *t, FILE *out, vw_format fmt, const seg_layo
     }
 }
 
+/* Segments view: a snapshot after loading, then one after every CALL, RET
+ * and HALT step, each marking what changed since the snapshot before it. */
 void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
 {
     static uint8_t mem[VW_MEM_SIZE], prev[VW_MEM_SIZE];
@@ -974,6 +1060,7 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
     t13_memcpy(mem, t->mem0, sizeof mem);
     t13_memcpy(prev, mem, sizeof prev);
     snapshot(t, out, fmt, &L, idx++, 0, 0, mem, prev);
+    /* mem follows every step; prev and prev_k hold the last snapshot. */
     for (k = 1; k <= t->nsteps; k++) {
         apply_step(t, k, mem);
         if (!is_snapshot(&t->step[k - 1]))
@@ -988,6 +1075,7 @@ void vw_segments(const vw_trace *t, FILE *out, vw_format fmt)
 
 /* ---- peek --------------------------------------------------------------- */
 
+/* See view.h; the value is read from memory at the end of the run. */
 int vw_peek(const vw_trace *t, const char *expr, FILE *out, char *err, size_t errcap)
 {
     static uint8_t mem[VW_MEM_SIZE];

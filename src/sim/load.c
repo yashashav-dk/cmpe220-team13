@@ -19,8 +19,10 @@
 
 #include <stdarg.h>
 
+/* Longest image line accepted, in characters before the '\n'. */
 enum { LINE_MAX_LEN = 255 };
 
+/* Segment named by the latest SEG line; SEG_NONE before the first one. */
 typedef enum { SEG_NONE, SEG_TEXT, SEG_DATA } seg_kind;
 
 /* Inclusive address range of each loadable segment. */
@@ -33,6 +35,8 @@ static const struct {
     [SEG_DATA] = {"DATA", SIM_DATA_BASE, SIM_HEAP_BASE - 1},
 };
 
+/* Declared in sim.h. Also records entry in cpu->entry; RAM and symbols
+ * are left as they are. */
 void sim_reset_registers(sim_cpu *cpu, uint16_t entry)
 {
     t13_memset(cpu->reg, 0, sizeof cpu->reg);
@@ -44,6 +48,7 @@ void sim_reset_registers(sim_cpu *cpu, uint16_t entry)
     cpu->entry = entry;
 }
 
+/* Write a printf-style error message into err[0..cap). */
 static void set_err(char *err, size_t cap, const char *fmt, ...)
 {
     va_list ap;
@@ -76,6 +81,8 @@ static int tokenize(char *line, char **tok, int max)
     int n = 0;
     char *p = line;
 
+    /* Skip blanks, record where a token starts, end it with a 0. Stops
+     * after max tokens; any text after them is left as it is. */
     while (*p != '\0' && n < max) {
         while (*p == ' ' || *p == '\t')
             p++;
@@ -96,19 +103,24 @@ static size_t next_line(const char *text, size_t len, size_t pos, char *line, in
     size_t end = pos, n;
     const char *semi;
 
+    /* The line runs from pos to the next '\n' or the end of the text. */
     while (end < len && text[end] != '\n')
         end++;
+    /* line[] holds LINE_MAX_LEN characters plus the 0; a longer line is
+     * cut short and flagged in *too_long. */
     n = end - pos;
     *too_long = n > LINE_MAX_LEN;
     if (n > LINE_MAX_LEN)
         n = LINE_MAX_LEN;
     t13_memcpy(line, text + pos, n);
     line[n] = '\0';
+    /* Drop the ';' comment, then trailing blanks and the '\r' of CRLF. */
     if ((semi = t13_strchr(line, ';')) != NULL)
         line[semi - line] = '\0';
     n = t13_strlen(line);
     while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == ' ' || line[n - 1] == '\t'))
         line[--n] = '\0';
+    /* Return where the next line starts: just past the '\n'. */
     return end < len ? end + 1 : end;
 }
 
@@ -121,6 +133,7 @@ static int load_record(sim_cpu *cpu, uint8_t *used, seg_kind seg, char *line, ch
     uint16_t addr, word;
 
     ntok = tokenize(line, tok, 64);
+    /* The caller skips blank lines, so tok[0] exists: it must be "hhhh:". */
     alen = t13_strlen(tok[0]);
     if (alen != 5 || tok[0][4] != ':' || hex4(tok[0], 4, &addr) != 0) {
         set_err(err, cap, "expected 'hhhh: hhhh ...'");
@@ -134,6 +147,8 @@ static int load_record(sim_cpu *cpu, uint8_t *used, seg_kind seg, char *line, ch
         set_err(err, cap, "record has no words");
         return -1;
     }
+    /* One word per token, at addr, addr+2, ... Each must be at an even
+     * address inside the current segment that was not loaded before. */
     for (i = 1; i < ntok; i++, addr = (uint16_t)(addr + 2)) {
         if (hex4(tok[i], t13_strlen(tok[i]), &word) != 0) {
             set_err(err, cap, "bad word '%s'", tok[i]);
@@ -159,6 +174,8 @@ static int load_record(sim_cpu *cpu, uint8_t *used, seg_kind seg, char *line, ch
     return 0;
 }
 
+/* Declared in sim.h; main.c calls it. Clears all of *cpu first, then reads
+ * the image one line at a time and stops at the first bad line. */
 int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errcap)
 {
     static uint8_t used[SIM_MEM_SIZE / 2]; /* words already loaded */
@@ -184,6 +201,11 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
         if (line[0] == '\0') /* blank or comment-only line */
             continue;
 
+        /*
+         * State 0 expects "T13IMG 1" and state 1 "ENTRY hhhh". After them,
+         * SYM lines, SEG lines and "hhhh: ..." records may come in any
+         * order; a record loads into the segment of the latest SEG line.
+         */
         if (state == 0) {
             ntok = tokenize(line, tok, 4);
             if (ntok != 2 || t13_strcmp(tok[0], "T13IMG") != 0 || t13_strcmp(tok[1], "1") != 0) {
@@ -197,6 +219,7 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
                 set_err(err, errcap, "expected 'ENTRY hhhh'");
                 return lineno;
             }
+            /* ENTRY must be an even address in Text; it becomes the PC. */
             if ((v & 1u) || v > SEGS[SEG_TEXT].hi) {
                 set_err(err, errcap, "ENTRY 0x%04X must be even and inside Text (0x0000-0x00FF)",
                         (unsigned)v);
@@ -205,6 +228,7 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
             sim_reset_registers(cpu, v);
             state = 2;
         } else if (t13_strncmp(line, "SYM", 3) == 0 && (line[3] == ' ' || line[3] == '\t')) {
+            /* "SYM name hhhh": kept in cpu->sym for the trace, not RAM. */
             ntok = tokenize(line, tok, 4);
             if (ntok != 3 || t13_strlen(tok[1]) > SIM_NAME_MAX || hex4(tok[2], t13_strlen(tok[2]), &v) != 0) {
                 set_err(err, errcap, "expected 'SYM name hhhh'");
@@ -218,6 +242,9 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
             cpu->sym[cpu->nsym].addr = v;
             cpu->nsym++;
         } else if (t13_strncmp(line, "SEG", 3) == 0 && (line[3] == ' ' || line[3] == '\t')) {
+            /* "SEG TEXT|DATA hhhh" picks the segment for the records that
+             * follow. The address is only checked for form: every record
+             * carries its own address. */
             ntok = tokenize(line, tok, 4);
             if (ntok != 3 || hex4(tok[2], t13_strlen(tok[2]), &v) != 0) {
                 set_err(err, errcap, "expected 'SEG TEXT|DATA hhhh'");
@@ -236,6 +263,8 @@ int sim_load(sim_cpu *cpu, const char *text, size_t len, char *err, size_t errca
         }
     }
 
+    /* Fail if the text ended before "T13IMG 1" or "ENTRY hhhh". A missing
+     * ENTRY is reported at the line after the last one. */
     if (state == 0) {
         set_err(err, errcap, "empty image");
         return 1;

@@ -43,6 +43,9 @@ static void row(FILE *out, int addr, const uint16_t *w, int nw, const char *src)
     fprintf(out, "%s\n", line);
 }
 
+/* Print the listing: a heading row, one row per source line (plus
+ * continuation rows when a line made more than 3 words), then every symbol,
+ * labels and .equ names alike, with its value. */
 void write_listing(const asm_unit *u, FILE *out)
 {
     uint16_t w[ASM_MAX_OPDS * 2];
@@ -64,6 +67,7 @@ void write_listing(const asm_unit *u, FILE *out)
             row(out, addr + 2 * k, w + k, nw - k < WORDS_PER_ROW ? nw - k : WORDS_PER_ROW, "");
     }
 
+    /* Symbol table, in definition order. */
     fprintf(out, "\nSYMBOLS\n");
     for (i = 0; i < u->syms.count; i++)
         fprintf(out, "%-12s %04X\n", u->syms.syms[i].name, (unsigned)u->syms.syms[i].value);

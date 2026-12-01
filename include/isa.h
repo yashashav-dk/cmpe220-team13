@@ -12,7 +12,7 @@
  * R1, R2. The full specification is docs/isa.md; the opcode table is
  * include/isa_ops.def.
  *
- * This file is the only code shared by t13as, t13sim and t13view.
+ * This file and util.h are the only code shared by t13as, t13sim and t13view.
  * Pseudo-instructions (NOT, PUSH, POP) are the assembler's job, not ours.
  */
 #ifndef T13_ISA_H
@@ -40,9 +40,11 @@ enum {
 enum { SYS_HALT = 0, SYS_NOP = 1 };
 
 /* Modes of SHIFT. */
+/* _R: shift by Rb; _I: shift by the EXT word (low 4 bits only, in both). */
 enum { SHIFT_SHL_R = 0, SHIFT_SHL_I = 1, SHIFT_SHR_R = 2, SHIFT_SHR_I = 3 };
 
 /* Modes (conditions) of JMP. */
+/* LT, GE, GT and LE are unsigned: they test C (GT and LE also test Z). */
 enum { JMP_ALWAYS = 0, JMP_EQ = 1, JMP_NE = 2, JMP_LT = 3, JMP_GE = 4, JMP_GT = 5, JMP_LE = 6 };
 
 /* One decoded instruction. ext is meaningful only when has_ext is 1. */
@@ -70,7 +72,7 @@ typedef enum {
 int isa_needs_ext(unsigned op, unsigned mode);
 
 /* Instruction length in bytes from the first word alone: 2, 4, or 0 if the
- * word is illegal. Lets the simulator know whether to fetch an EXT word. */
+ * word is illegal. t13view uses it to find where an instruction ends. */
 unsigned isa_length(uint16_t word);
 
 /* Validate `in` and write it as little-endian bytes into out[0..cap).

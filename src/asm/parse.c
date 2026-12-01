@@ -84,6 +84,7 @@ static int number_status(const char *text, uint16_t *out)
         neg = 1;
         p++;
     }
+    /* 0x only without a sign: "-0x10" falls through and fails on the x. */
     if (!neg && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         base = 16;
         p += 2;
@@ -102,17 +103,21 @@ static int number_status(const char *text, uint16_t *out)
     }
     if (digits == 0)
         return 0;
+    /* Range check, then negatives become two's complement. */
     if (neg ? v > 32768ul : v > 65535ul)
         return -1;
     *out = (uint16_t)(neg ? (0x10000ul - v) & 0xFFFFul : v);
     return 1;
 }
 
+/* See asm.h: number_status() without the out-of-range distinction. */
 int parse_number(const char *text, uint16_t *out)
 {
     return number_status(text, out) == 1;
 }
 
+/* See asm.h. FP is R13 and SP is R14; R16, R01 and the like are not
+ * registers. */
 int parse_is_register(const char *name, uint8_t *reg)
 {
     const char *d = name + 1;
@@ -144,6 +149,7 @@ static int parse_value(const char *text, const char *whole, operand *o, char *er
     uint8_t r;
     int st;
 
+    /* Empty value, as in "#", "[]" or "[FP+]". */
     if (text[0] == '\0')
         return fail(err, errcap, "bad number ''");
     if (t13_isdigit((unsigned char)text[0]) || text[0] == '-') {
@@ -184,6 +190,7 @@ static int parse_operand(char *text, operand *o, char *err, size_t errcap)
                 inner[j++] = text[i];
         inner[j] = '\0';
 
+        /* [Rb+k]: a register before the '+', a value after it. */
         plus = t13_strchr(inner, '+');
         if (plus != NULL) {
             *plus = '\0';
@@ -196,12 +203,14 @@ static int parse_operand(char *text, operand *o, char *err, size_t errcap)
             o->kind = OPD_MEM_REG;
             return 1;
         }
+        /* Not a register: [addr], unless it looks like a bad one (R16). */
         if (looks_like_register(inner))
             return fail(err, errcap, "bad register '%s'", inner);
         o->kind = OPD_MEM_ABS;
         return parse_value(inner, text, o, err, errcap);
     }
 
+    /* Bare operand: one token, either a register or a value. */
     if (t13_strpbrk(text, " \t") != NULL)
         return fail(err, errcap, "bad operand '%s'", text);
     if (parse_is_register(text, &o->reg)) {
@@ -220,6 +229,7 @@ static int parse_operands(char *rest, stmt *out, char *err, size_t errcap)
     char *start = rest, *c;
     int depth = 0;
 
+    /* depth > 0 inside brackets, where a comma does not end the operand. */
     for (c = rest;; c++) {
         if (*c == '[')
             depth++;
@@ -251,6 +261,7 @@ int parse_line(const char *text, int line, stmt *out, char *err, size_t errcap)
     char *p, *q, *semi;
     size_t i, len;
 
+    /* Start empty; work on a copy with the comment cut off. */
     t13_memset(out, 0, sizeof *out);
     out->line = line;
     t13_strlcpy(buf, text, sizeof buf);
@@ -273,11 +284,13 @@ int parse_line(const char *text, int line, stmt *out, char *err, size_t errcap)
         p = q + 1;
         while (t13_isspace((unsigned char)*p))
             p++;
+        /* A second label (next token ending in ':') is an error. */
         for (q = p; *q && !t13_isspace((unsigned char)*q) && *q != ':'; q++)
             ;
         if (*q == ':')
             return fail(err, errcap, "only one label per line");
     }
+    /* Blank, comment-only or label-only line. */
     if (*p == '\0')
         return 1;
 
@@ -295,6 +308,7 @@ int parse_line(const char *text, int line, stmt *out, char *err, size_t errcap)
     }
     out->mnem[len] = '\0';
 
+    /* The rest of the line, if any, is the operand list. */
     p = trim(q);
     if (*p == '\0')
         return 1;

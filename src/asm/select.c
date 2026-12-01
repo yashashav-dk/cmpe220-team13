@@ -18,6 +18,8 @@
 
 #include "asm.h"
 
+/* One accepted form: mnem with exactly nopd operands of kinds[0..nopd),
+ * in order, is encoded as (op, mode). */
 typedef struct {
     const char *mnem;
     int nopd;
@@ -78,13 +80,16 @@ static const form FORMS[] = {
 
 #define NFORMS (sizeof FORMS / sizeof FORMS[0])
 
+/* Expanded by select_pseudo() instead of looked up in FORMS. */
 static const char *const PSEUDOS[] = {"NOT", "PUSH", "POP"};
 
+/* 1 if an operand of kind k carries a register number in reg. */
 static int has_register(opd_kind k)
 {
     return k == OPD_REG || k == OPD_MEM_REG || k == OPD_MEM_REG_OFF;
 }
 
+/* 1 if an operand of kind k carries a value (in value) for EXT. */
 static int has_value(opd_kind k)
 {
     return k == OPD_IMM || k == OPD_MEM_REG_OFF || k == OPD_MEM_ABS || k == OPD_VALUE;
@@ -150,6 +155,7 @@ static int select_pseudo(const stmt *s, isa_insn out[2], char *err, size_t errca
     return 2;
 }
 
+/* 1 if name (upper case) is NOT, PUSH or POP. */
 static int is_pseudo(const char *name)
 {
     size_t i;
@@ -159,6 +165,8 @@ static int is_pseudo(const char *name)
     return 0;
 }
 
+/* See asm.h. assemble.c uses it to refuse labels and .equ names that are
+ * mnemonics. */
 int select_is_mnemonic(const char *upper_name)
 {
     size_t i;
@@ -171,6 +179,8 @@ int select_is_mnemonic(const char *upper_name)
     return 0;
 }
 
+/* See asm.h. The first FORMS row whose mnemonic and operand kinds match
+ * wins; the error says whether the mnemonic or its operands were wrong. */
 int select_insns(const stmt *s, isa_insn out[2], char *err, size_t errcap)
 {
     size_t i;

@@ -13,11 +13,13 @@
 #include "sim.h"
 
 
+/* Register names as printed in REGS lines; R13 and R14 are FP and SP. */
 static const char *const REG_NAMES[REG_COUNT] = {
     "R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7",
     "R8", "R9", "R10", "R11", "R12", "FP", "SP", "R15",
 };
 
+/* Write the REGS and FLAGS lines for the current machine state. */
 static void write_state(FILE *out, const sim_cpu *cpu)
 {
     unsigned r;
@@ -50,6 +52,8 @@ static void write_header(FILE *out, const sim_cpu *cpu)
     write_state(out, cpu);
 }
 
+/* Write STEP block n: the instruction (PC, IR, EXT, disassembly), the
+ * state after it, and one MEM line per word it wrote. */
 static void write_step(FILE *out, unsigned n, const sim_step_info *info, const sim_cpu *cpu)
 {
     char text[48];
@@ -66,6 +70,7 @@ static void write_step(FILE *out, unsigned n, const sim_step_info *info, const s
                 (unsigned)info->write[i].before, (unsigned)info->write[i].after);
 }
 
+/* Declared in sim.h; main.c calls it once, after sim_load(). */
 void sim_run(sim_cpu *cpu, FILE *out, unsigned max_steps, sim_result *res)
 {
     sim_step_info info;
@@ -75,6 +80,8 @@ void sim_run(sim_cpu *cpu, FILE *out, unsigned max_steps, sim_result *res)
     if (out != NULL)
         write_header(out, cpu);
 
+    /* A faulted instruction is not counted and gets no STEP block. HALT
+     * is counted and gets one. */
     while (res->steps < max_steps) {
         st = sim_step(cpu, &info);
         if (st == SIM_FAULT)
@@ -86,6 +93,7 @@ void sim_run(sim_cpu *cpu, FILE *out, unsigned max_steps, sim_result *res)
             break;
     }
 
+    /* Why the loop stopped: a fault, HALT, or the step limit. */
     if (st == SIM_FAULT) {
         res->end = SIM_END_ERROR;
         res->pc = info.pc; /* the failed instruction */
@@ -100,6 +108,7 @@ void sim_run(sim_cpu *cpu, FILE *out, unsigned max_steps, sim_result *res)
 
     if (out == NULL)
         return;
+    /* The END line is the last line of the trace. */
     switch (res->end) {
     case SIM_END_HALT: fprintf(out, "END HALT PC=%04X STEPS=%u\n", (unsigned)res->pc, res->steps); break;
     case SIM_END_LIMIT: fprintf(out, "END LIMIT PC=%04X STEPS=%u\n", (unsigned)res->pc, res->steps); break;

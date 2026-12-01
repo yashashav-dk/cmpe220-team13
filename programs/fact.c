@@ -3,6 +3,11 @@
  * in C, then translated by hand into T13 assembly (programs/fact.s), one
  * C line at a time.
  *
+ * Segments used (no Heap):
+ *   Text   the code of main and fact
+ *   Data   the global result
+ *   Stack  one 4-word frame for the call of fact
+ *
  * The T13 machine is 16-bit and unsigned, so every value here is a
  * uint16_t: 8! = 40320 = 0x9D80 fits.
  *
@@ -15,6 +20,8 @@
 
 uint16_t result; /* Data: 0x0100 */
 
+/* n! by a loop, in 16-bit unsigned arithmetic. In fact.s, r and n are kept
+ * in registers R0 and R1. */
 uint16_t fact(uint16_t n)
 {
     uint16_t r = 1;
@@ -26,6 +33,7 @@ uint16_t fact(uint16_t n)
     return r;
 }
 
+/* Stores 8! in result and prints "result=40320". */
 int main(void)
 {
     result = fact(8);
